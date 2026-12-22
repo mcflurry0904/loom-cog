@@ -1,0 +1,42 @@
+"""Common representation passed from CAD through inspection and both exporters."""
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+import build123d as b
+
+from .primitives import Point
+
+Axis = Literal["X", "Y", "Z"]
+Anchor = Literal["frame", "slot", "carriage"]
+
+
+@dataclass(frozen=True)
+class Wall:
+    name: str
+    point: Point  # A point inside the material, never a declared wall thickness
+    axis: Axis
+    structural: bool = True
+
+
+@dataclass(frozen=True)
+class Hole:
+    name: str
+    point: Point  # Expected axis crossing a plane through the bore
+    axis: Axis
+    diameter_mm: float  # Nominal gauge pin
+    length_mm: float  # Full grip length, centred on point
+
+
+@dataclass(frozen=True)
+class PartArtifact:
+    part_id: str
+    display_name: str
+    solid: b.Solid
+    process: str
+    anchor: Anchor | None
+    walls: tuple[Wall, ...]
+    holes: tuple[Hole, ...]
+    notes: tuple[str, ...]
+    hardware: dict[str, int] = field(default_factory=dict)
+    keepouts: dict[str, b.Solid] = field(default_factory=dict)

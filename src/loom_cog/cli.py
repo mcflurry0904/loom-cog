@@ -41,3 +41,19 @@ def inspect_video(video: Path = REFERENCE) -> None:
         typer.echo(f"未找到视频 {video}，按 docs/VIDEO_DECONSTRUCTION.md 和 specs/ 继续。")
     for frame in frames:
         typer.echo(frame)
+
+
+@app.command()
+def coupon(process: str = "taobao_mjf_pa12", output: Path = Path("dist")) -> None:
+    """Compile the first-order calibration piece."""
+    from .checks import inspect
+    from .exporters.single import write_part
+    from .parts.fit_test_coupon import fit_test_coupon
+
+    cfg = read_specs()
+    if process not in cfg.processes or cfg.processes[process].category != "3d_print":
+        raise typer.BadParameter(f"未知打印工艺 {process}")
+    part = fit_test_coupon(cfg, process)
+    report = inspect(part, cfg)
+    path = write_part(output / "manufacture", part, report, cfg)
+    typer.echo(f"{path}  {report.mass_g:.2f} g  CNY {report.unit_price_cny:.2f}")
