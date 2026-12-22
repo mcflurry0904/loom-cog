@@ -1,0 +1,91 @@
+# 淘宝 / 嘉立创在线代加工工艺与公差参数表
+# 首单打印 fit_test_coupon 后，请将实测最顺手的松紧值回填到对应工艺下。
+
+processes:
+  taobao_mjf_pa12:
+    display_name: "淘宝/嘉立创 MJF/SLS PA12 黑色尼龙"
+    category: "3d_print"
+    export_formats: ["step", "3mf"]
+    color_hint: "matte_pa12_black"
+    verified: false
+    source: "nominal_jlc_mjf_spec"
+    bed_max_mm: [250.0, 250.0, 250.0]
+    min_wall_mm: 2.0
+    structural_wall_mm: 2.5
+    min_feature_mm: 0.8
+    # 配合间隙（单边/直径增量，单位 mm）
+    clearance_tight_mm: 0.15       # 定位凸台、螺母防转埋槽
+    clearance_normal_mm: 0.25      # 通用滑槽、可调配合
+    clearance_loose_mm: 0.40       # 快速拆装、防卡死余量
+    hole_diameter_offset_mm: 0.20  # 通孔直径补偿（如 M5 通孔 -> 5.2mm）
+    slot_width_offset_mm: 0.30     # 腰型槽宽度补偿（吸收型材与代工误差）
+    extrusion_slot_boss_clearance_mm: 0.20
+    # 成本估算模型（用于下单前控本与减重优化）
+    density_g_per_cm3: 1.01
+    price_cny_per_g: 0.85
+    min_order_price_cny: 8.0
+
+  taobao_sla_tough_8200:
+    display_name: "淘宝/嘉立创 SLA 韧性类ABS树脂 (8200/黑韧)"
+    category: "3d_print"
+    export_formats: ["step", "3mf"]
+    color_hint: "matte_dark_resin"
+    verified: false
+    source: "nominal_jlc_sla_spec"
+    bed_max_mm: [240.0, 240.0, 200.0]
+    min_wall_mm: 2.2
+    structural_wall_mm: 2.8
+    min_feature_mm: 0.6
+    clearance_tight_mm: 0.12
+    clearance_normal_mm: 0.20
+    clearance_loose_mm: 0.35
+    hole_diameter_offset_mm: 0.15
+    slot_width_offset_mm: 0.25
+    extrusion_slot_boss_clearance_mm: 0.18
+    density_g_per_cm3: 1.18
+    price_cny_per_g: 0.55
+    min_order_price_cny: 6.0
+
+  taobao_laser_fr4:
+    display_name: "淘宝 CNC/激光切割 黑色 FR4 玻纤板 (3.0mm)"
+    category: "sheet_cut"
+    export_formats: ["dxf", "step"]
+    color_hint: "fr4_matte_black"
+    verified: false
+    source: "nominal_laser_spec"
+    bed_max_mm: [600.0, 600.0, 10.0]
+    sheet_thickness_mm: 3.0
+    min_wall_mm: 2.5
+    structural_wall_mm: 3.0
+    min_feature_mm: 1.5
+    clearance_tight_mm: 0.15
+    clearance_normal_mm: 0.25
+    clearance_loose_mm: 0.35
+    hole_diameter_offset_mm: 0.20
+    slot_width_offset_mm: 0.25
+    extrusion_slot_boss_clearance_mm: 0.20
+    density_g_per_cm3: 1.85
+    price_cny_per_cm2: 0.045
+    min_order_price_cny: 25.0
+
+  taobao_laser_alu_5052:
+    display_name: "淘宝 激光切割 阳极黑 5052 铝板 (2.5mm)"
+    category: "sheet_cut"
+    export_formats: ["dxf", "step"]
+    color_hint: "anodized_alu_black"
+    verified: false
+    source: "nominal_laser_spec"
+    bed_max_mm: [600.0, 600.0, 10.0]
+    sheet_thickness_mm: 2.5
+    min_wall_mm: 2.0
+    structural_wall_mm: 2.5
+    min_feature_mm: 1.5
+    clearance_tight_mm: 0.12
+    clearance_normal_mm: 0.20
+    clearance_loose_mm: 0.30
+    hole_diameter_offset_mm: 0.15
+    slot_width_offset_mm: 0.25
+    extrusion_slot_boss_clearance_mm: 0.20
+    density_g_per_cm3: 2.68
+    price_cny_per_cm2: 0.075
+    min_order_price_cny: 35.0

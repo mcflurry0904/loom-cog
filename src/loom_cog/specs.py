@@ -1,0 +1,467 @@
+"""Typed physical inputs. Dimensions in mm, machine Y points towards the operator."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import PositiveFloat as Length
+
+DEFAULT_PRINT = "taobao_mjf_pa12"
+DEFAULT_SHEET = "taobao_laser_fr4"
+SPECS = Path("specs")
+Screw = Literal["m3", "m4", "m5"]
+Offset = Annotated[float, Field(ge=0)]
+Name = Annotated[str, Field(min_length=1)]
+Angle = Annotated[float, Field(gt=0, lt=90)]
+
+
+class Spec(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, frozen=True)
+
+
+class Provenance(Spec):
+    verified: bool
+    source: Name
+    verify_before_order: bool = False
+
+    @model_validator(mode="after")
+    def honest_source(self) -> Self:
+        if self.verified and self.source.lower().startswith("nominal"):
+            raise ValueError("verified requires a measured source")
+        return self
+
+
+class ProcessSpec(Provenance):
+    display_name: Name
+    category: Literal["3d_print", "sheet_cut"]
+    export_formats: list[Literal["step", "3mf", "dxf"]]
+    color_hint: Name
+    bed_max_mm: list[Length] = Field(min_length=3, max_length=3)
+    min_wall_mm: Length
+    structural_wall_mm: Length
+    min_feature_mm: Length
+    clearance_tight_mm: Length
+    clearance_normal_mm: Length
+    clearance_loose_mm: Length
+    hole_diameter_offset_mm: Length
+    slot_width_offset_mm: Length
+    extrusion_slot_boss_clearance_mm: Length
+    density_g_per_cm3: Length
+    price_cny_per_g: Length | None = None
+    price_cny_per_cm2: Length | None = None
+    sheet_thickness_mm: Length | None = None
+    min_order_price_cny: Offset
+
+    @model_validator(mode="after")
+    def check_process(self) -> Self:
+        sheet = self.category == "sheet_cut"
+        if (
+            sheet != bool(self.sheet_thickness_mm)
+            or sheet != bool(self.price_cny_per_cm2)
+            or sheet == bool(self.price_cny_per_g)
+            or set(self.export_formats) != {"step", "dxf" if sheet else "3mf"}
+        ):
+            raise ValueError("process formats, thickness or price unit mismatch")
+        if self.min_wall_mm > self.structural_wall_mm or not (
+            self.clearance_tight_mm <= self.clearance_normal_mm <= self.clearance_loose_mm
+        ):
+            raise ValueError("inconsistent wall/clearance rules")
+        return self
+
+
+class Processes(Spec):
+    processes: dict[Name, ProcessSpec]
+
+
+class Component(Provenance):
+    name: Name
+
+
+class Extrusion(Component):
+    width_mm: Length
+    height_mm: Length
+    slot_width_mm: Length
+    slot_depth_mm: Length
+    center_bore_diameter_mm: Length
+
+
+class Fastener(Provenance):
+    nominal_diameter_mm: Length
+    clearance_hole_mm: Length
+    head_diameter_mm: Length
+    head_height_mm: Length
+    nut_across_flats_mm: Length
+    nut_thickness_mm: Length
+    t_nut_2020_length_mm: Length | None = None
+    t_nut_2020_width_mm: Length | None = None
+
+
+class Rail(Component):
+    rail_width_mm: Length
+    rail_height_mm: Length
+    carriage_length_mm: Length
+    carriage_width_mm: Length
+    carriage_height_mm: Length
+    hole_pitch_x_mm: Length
+    hole_pitch_y_mm: Length
+    thread_size: Screw
+
+
+class Motor(Component):
+    body_width_mm: Length
+    body_length_mm: Length
+    mounting_pitch_mm: Length
+    pilot_boss_diameter_mm: Length
+    pilot_boss_height_mm: Length
+    shaft_diameter_mm: Length
+    shaft_length_mm: Length
+    thread_size: Screw
+
+
+class Idler(Component):
+    outer_flange_diameter_mm: Length
+    belt_width_mm: Length
+    total_height_mm: Length
+    bore_diameter_mm: Length
+
+
+class Solenoid(Component):
+    body_width_mm: Length
+    body_depth_mm: Length
+    body_height_mm: Length
+    mounting_hole_pitch_mm: Length
+    mounting_thread: Screw
+    plunger_diameter_mm: Length
+    stroke_mm: Length
+    stylus_tip_diameter_mm: Length
+    stylus_total_extension_mm: Length
+
+
+class Camera(Component):
+    mounting_hole_pitch_mm: Length
+    mounting_thread: Screw
+    lens_diameter_mm: Length
+    lens_protrusion_mm: Length
+    fov_half_angle_deg: Angle
+
+
+class Hand(Camera):
+    pcb_width_mm: Length
+    pcb_height_mm: Length
+    pcb_thickness_mm: Length
+
+
+class Sentry(Camera):
+    body_width_mm: Length
+    body_depth_mm: Length
+    body_height_mm: Length
+
+
+class Fan(Component):
+    width_mm: Length
+    depth_mm: Length
+    thickness_mm: Length
+    hole_pitch_mm: Length
+    hole_diameter_mm: Length
+
+
+class Pad(Component):
+    thickness_mm: Length
+    compression_allowance_mm: Length
+
+    @property
+    def recess(self) -> float:
+        return self.thickness_mm - self.compression_allowance_mm
+
+
+class Enclosure(Component):
+    width_mm: Length
+    depth_mm: Length
+    height_mm: Length
+    mounting_hole_pitch_x_mm: Length
+    mounting_hole_pitch_z_mm: Length
+
+
+class Cots(Spec):
+    extrusion_2020: Extrusion
+    fasteners: dict[Screw, Fastener]
+    linear_rail_mgn12h: Rail
+    stepper_nema17: Motor
+    gt2_idler_pulley: Idler
+    solenoid_actuator: Solenoid
+    hand_camera_uvc: Hand
+    sentry_camera_4k: Sentry
+    cooling_fan_120: Fan
+    silicone_pad: Pad
+    control_box: Enclosure
+
+    @model_validator(mode="after")
+    def check_cots(self) -> Self:
+        if self.silicone_pad.recess <= 0 or set(self.fasteners) != {"m3", "m4", "m5"}:
+            raise ValueError("invalid pad or incomplete fasteners")
+        for key, fastener in self.fasteners.items():
+            if not (
+                int(key[1:])
+                == fastener.nominal_diameter_mm
+                < fastener.clearance_hole_mm
+                < fastener.head_diameter_mm
+            ):
+                raise ValueError(f"{key} diameter mismatch")
+        return self
+
+
+class Body(Spec):
+    width_mm: Length
+    height_mm: Length
+    thickness_mm: Length
+    corner_radius_mm: Offset
+
+
+class Screen(Spec):
+    margin_left_mm: Offset
+    margin_right_mm: Offset
+    margin_top_mm: Offset
+    margin_bottom_mm: Offset
+    clearance_above_glass_mm: Length
+
+
+class Bump(Spec):
+    from_left_mm: Offset
+    from_top_mm: Offset
+    width_mm: Length
+    height_mm: Length
+    protrusion_mm: Length
+
+
+class Button(Spec):
+    side: Literal["left", "right"]
+    from_bottom_mm: Offset
+    length_mm: Length
+    protrusion_mm: Length
+    extra_clearance_mm: Offset
+
+
+class Port(Spec):
+    offset_from_center_x_mm: float
+    plug_width_mm: Length
+    plug_thickness_mm: Length
+    plug_and_bend_length_mm: Length
+    elbow_reach_mm: Length
+
+
+class Thermal(Spec):
+    margin_x_mm: Offset
+    margin_y_mm: Offset
+
+
+class PhoneSpec(Provenance):
+    model_id: Name
+    display_name: Name
+    body: Body
+    screen_keepout: Screen
+    camera_bump_keepout: Bump
+    side_buttons_keepout: list[Button]
+    usb_port_keepout: Port
+    thermal_vent_zone: Thermal
+
+    @model_validator(mode="after")
+    def inside_body(self) -> Self:
+        w, h = self.body.width_mm, self.body.height_mm
+        s, b = self.screen_keepout, self.camera_bump_keepout
+        t, u = self.thermal_vent_zone, self.usb_port_keepout
+        if (
+            2 * self.body.corner_radius_mm >= min(w, h)
+            or b.from_left_mm + b.width_mm > w
+            or b.from_top_mm + b.height_mm > h
+            or s.margin_left_mm + s.margin_right_mm >= w
+            or s.margin_top_mm + s.margin_bottom_mm >= h
+            or 2 * t.margin_x_mm >= w
+            or 2 * t.margin_y_mm >= h
+            or abs(u.offset_from_center_x_mm) + u.plug_width_mm / 2 > w / 2
+            or not u.plug_thickness_mm < u.elbow_reach_mm < u.plug_and_bend_length_mm
+            or any(v.from_bottom_mm + v.length_mm > h for v in self.side_buttons_keepout)
+        ):
+            raise ValueError(f"{self.model_id}: impossible phone keep-out")
+        return self
+
+
+class PhoneFile(Spec):
+    phone: PhoneSpec
+
+
+class WorkArea(Spec):
+    x_min: float
+    x_max: float
+    y_min: float
+    y_max: float
+
+    @property
+    def center(self) -> tuple[float, float]:
+        return (self.x_min + self.x_max) / 2, -(self.y_min + self.y_max) / 2
+
+
+class Rails(Spec):
+    left: float
+    right: float
+    back: float
+    front: float
+
+
+class Envelope(Spec):
+    width_x: Length
+    depth_y: Length
+    height_z: Length
+
+
+class Levels(Spec):
+    lower_rail_center_z: Length
+    fan_top_z: Length
+    mid_rail_center_z: Length
+    deck_bottom_z: Length
+    deck_top_z: Length
+    upper_gantry_rail_z: Length
+    cross_beam_z: Length
+    sentry_boom_top_z: Length
+    sentry_boom_reach_y_mm: Length
+
+
+class Machine(Spec):
+    name: Name
+    work_area_mm: WorkArea
+    rails_mm: Rails
+    frame_outer_mm: Envelope
+    levels_z_mm: Levels
+
+
+class Deck(Spec):
+    width_x_mm: Length
+    depth_y_mm: Length
+    thickness_mm: Length
+    vent_hole_diameter_mm: Length
+    vent_grid_pitch_mm: Length
+    clamp_mount_slot_pitch_mm: Length
+
+
+class Fans(Spec):
+    rows: Literal[2]
+    cols: Literal[3]
+    spacing_x_mm: Length
+    spacing_y_mm: Length
+
+
+class Slot(Spec):
+    slot_id: Name
+    center_x_mm: float
+    center_y_mm: float
+    yaw_deg: float
+
+    @property
+    def xy(self) -> tuple[float, float]:
+        return self.center_x_mm, -self.center_y_mm
+
+
+class Slots(Spec):
+    default_phone_spec: Name
+    layout: list[Slot] = Field(min_length=8, max_length=8)
+
+
+class Frame(Spec):
+    machine: Machine
+    deck_plate: Deck
+    cooling_fans: Fans
+    phone_slots: Slots
+
+
+class Specs(Spec):
+    processes: dict[Name, ProcessSpec]
+    cots: Cots
+    frame: Frame
+    phones: dict[Name, PhoneSpec]
+
+    @property
+    def phone(self) -> PhoneSpec:
+        return self.phones[self.frame.phone_slots.default_phone_spec]
+
+    @property
+    def verify_before_order(self) -> dict[str, Provenance]:
+        items: dict[str, Provenance] = dict(self.processes)
+        for key, item in self.cots:
+            if isinstance(item, Component):
+                items[key] = item
+        items.update(self.cots.fasteners.items())
+        items.update(self.phones)
+        return {k: v for k, v in items.items() if not v.verified or v.verify_before_order}
+
+    @model_validator(mode="after")
+    def relationships(self) -> Self:
+        f = self.frame
+        m = f.machine
+        z, r, a = m.levels_z_mm, m.rails_mm, m.work_area_mm
+        if f.phone_slots.default_phone_spec not in self.phones or len(
+            {p.model_id for p in self.phones.values()}
+        ) != len(self.phones):
+            raise ValueError("missing default or duplicate model_id")
+        if not {DEFAULT_PRINT, DEFAULT_SHEET} <= self.processes.keys():
+            raise ValueError("missing default process")
+        if (
+            self.processes[DEFAULT_SHEET].sheet_thickness_mm != f.deck_plate.thickness_mm
+            or self.processes[DEFAULT_PRINT].category != "3d_print"
+            or abs(z.deck_top_z - z.deck_bottom_z - f.deck_plate.thickness_mm) > 1e-6
+            or not z.lower_rail_center_z
+            < z.fan_top_z
+            < z.mid_rail_center_z
+            < z.deck_bottom_z
+            < z.deck_top_z
+            < z.upper_gantry_rail_z
+            < z.cross_beam_z
+            < z.sentry_boom_top_z
+        ):
+            raise ValueError("inconsistent levels or sheet thickness")
+        width = self.cots.extrusion_2020.width_mm
+        if (
+            r.right - r.left + width != m.frame_outer_mm.width_x
+            or r.front - r.back + width != m.frame_outer_mm.depth_y
+            or not r.left < a.x_min < a.x_max < r.right
+            or not r.back < a.y_min < a.y_max < r.front
+        ):
+            raise ValueError("inconsistent frame extents")
+        layout = f.phone_slots.layout
+        if (
+            {s.slot_id for s in layout} != {f"phone_{n:02d}" for n in range(1, 9)}
+            or len({s.xy for s in layout}) != len(layout)
+            or any(
+                not (a.x_min <= s.center_x_mm <= a.x_max and a.y_min <= s.center_y_mm <= a.y_max)
+                for s in layout
+            )
+        ):
+            raise ValueError("invalid slot ID or pose")
+        return self
+
+
+class _StrictLoader(yaml.SafeLoader):
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[object, object]:
+        result = super().construct_mapping(node, deep)
+        if len(result) != len(node.value):
+            raise ValueError(f"duplicate YAML key near {node.start_mark}")
+        return result
+
+
+def _read(path: Path) -> object:
+    return yaml.load(path.read_text(encoding="utf-8-sig"), Loader=_StrictLoader)
+
+
+def load_specs(root: Path = SPECS) -> Specs:
+    try:
+        processes = Processes.model_validate(_read(root / "processes.yaml"))
+        cots = Cots.model_validate(_read(root / "cots.yaml"))
+        frame = Frame.model_validate(_read(root / "machine_frame.yaml"))
+        phones = {
+            path.relative_to(root).as_posix(): PhoneFile.model_validate(_read(path)).phone
+            for path in sorted((root / "phones").glob("*.yaml"))
+        }
+        return Specs(processes=processes.processes, cots=cots, frame=frame, phones=phones)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        raise ValueError(f"{root}: {exc}") from exc

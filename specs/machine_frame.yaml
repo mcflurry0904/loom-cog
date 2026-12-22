@@ -1,0 +1,44 @@
+# XY 以下游接收的运动指令为准，Y 递增朝机架前方。CAD 的 +Y 向后，建模时取反。
+# virtual-loom-3d 67670d3 / config/presets/matrix_8.yaml & frontend/src/scene/Frame.ts
+machine:
+  name: loom-gantry-01
+  work_area_mm: {x_min: 0.0, x_max: 400.0, y_min: 0.0, y_max: 400.0}
+  rails_mm: {left: -50.0, right: 450.0, back: -66.0, front: 450.0}
+  frame_outer_mm: {width_x: 520.0, depth_y: 536.0, height_z: 196.0}
+  # Z 自脚底起算，导出 frame 时以台面为零。横臂为容纳真实相机加高。
+  levels_z_mm:
+    lower_rail_center_z: 26.0
+    fan_top_z: 77.0
+    mid_rail_center_z: 104.0
+    deck_bottom_z: 117.0
+    deck_top_z: 120.0
+    upper_gantry_rail_z: 186.0
+    cross_beam_z: 266.0
+    sentry_boom_top_z: 654.0
+    sentry_boom_reach_y_mm: 266.0
+
+deck_plate:
+  width_x_mm: 460.0
+  depth_y_mm: 460.0
+  thickness_mm: 3.0
+  vent_hole_diameter_mm: 8.0
+  vent_grid_pitch_mm: 20.0
+  clamp_mount_slot_pitch_mm: 20.0
+
+cooling_fans:
+  rows: 2
+  cols: 3
+  spacing_x_mm: 135.0
+  spacing_y_mm: 185.0
+
+phone_slots:
+  default_phone_spec: phones/matrix_67.yaml
+  layout:
+    - {slot_id: phone_01, center_x_mm: 56.0,  center_y_mm: 100.0, yaw_deg: 0.0}
+    - {slot_id: phone_02, center_x_mm: 146.0, center_y_mm: 100.0, yaw_deg: 0.0}
+    - {slot_id: phone_03, center_x_mm: 236.0, center_y_mm: 100.0, yaw_deg: 0.0}
+    - {slot_id: phone_04, center_x_mm: 326.0, center_y_mm: 100.0, yaw_deg: 0.0}
+    - {slot_id: phone_05, center_x_mm: 56.0,  center_y_mm: 280.0, yaw_deg: 0.0}
+    - {slot_id: phone_06, center_x_mm: 146.0, center_y_mm: 280.0, yaw_deg: 0.0}
+    - {slot_id: phone_07, center_x_mm: 236.0, center_y_mm: 280.0, yaw_deg: 0.0}
+    - {slot_id: phone_08, center_x_mm: 326.0, center_y_mm: 280.0, yaw_deg: 0.0}

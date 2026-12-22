@@ -1,0 +1,149 @@
+# 外购标准件（COTS）尺寸与装配真值表
+# verified: false 表示为行业标准标称值；淘宝定制下单前请用游标卡尺核对带 verify_before_order 标记的器件。
+
+extrusion_2020:
+  name: "欧标 2020 铝型材"
+  verified: false
+  source: "nominal_gb_eu_2020_standard"
+  width_mm: 20.0
+  height_mm: 20.0
+  slot_width_mm: 6.2
+  slot_depth_mm: 6.0
+  center_bore_diameter_mm: 5.0
+
+fasteners:
+  m3:
+    verified: false
+    source: nominal_socket_cap
+    nominal_diameter_mm: 3.0
+    clearance_hole_mm: 3.2
+    head_diameter_mm: 5.8
+    head_height_mm: 3.2
+    nut_across_flats_mm: 5.5
+    nut_thickness_mm: 2.5
+  m4:
+    verified: false
+    source: nominal_socket_cap
+    nominal_diameter_mm: 4.0
+    clearance_hole_mm: 4.3
+    head_diameter_mm: 7.2
+    head_height_mm: 4.2
+    nut_across_flats_mm: 7.0
+    nut_thickness_mm: 3.3
+  m5:
+    verified: false
+    source: nominal_socket_cap
+    nominal_diameter_mm: 5.0
+    clearance_hole_mm: 5.3
+    head_diameter_mm: 8.8
+    head_height_mm: 5.2
+    nut_across_flats_mm: 8.0
+    nut_thickness_mm: 4.2
+    t_nut_2020_length_mm: 10.0
+    t_nut_2020_width_mm: 6.0
+
+linear_rail_mgn12h:
+  name: "MGN12H 微型直线导轨滑块"
+  verified: false
+  source: "nominal_hiwin_mgn12h_datasheet"
+  rail_width_mm: 12.0
+  rail_height_mm: 8.0
+  carriage_length_mm: 45.4
+  carriage_width_mm: 27.0
+  carriage_height_mm: 10.0
+  hole_pitch_x_mm: 20.0
+  hole_pitch_y_mm: 20.0
+  thread_size: "m3"
+
+stepper_nema17:
+  name: "42 步进电机 (NEMA 17, 机身长 40mm)"
+  verified: false
+  source: "nominal_nema17_standard"
+  body_width_mm: 42.3
+  body_length_mm: 40.0
+  mounting_pitch_mm: 31.0
+  pilot_boss_diameter_mm: 22.0
+  pilot_boss_height_mm: 2.0
+  shaft_diameter_mm: 5.0
+  shaft_length_mm: 24.0
+  thread_size: "m3"
+
+gt2_idler_pulley:
+  name: "GT2 20齿无齿/带齿惰轮 (内孔 5mm)"
+  verified: false
+  source: "nominal_gt2_standard"
+  outer_flange_diameter_mm: 18.0
+  belt_width_mm: 6.0
+  total_height_mm: 8.5
+  bore_diameter_mm: 5.0
+
+solenoid_actuator:
+  name: "推拉式直流电磁铁 (12V/24V 微型弹簧复位)"
+  verified: false
+  verify_before_order: true
+  source: "nominal_jf0530_series"
+  body_width_mm: 20.0
+  body_depth_mm: 16.0
+  body_height_mm: 30.0
+  mounting_hole_pitch_mm: 12.0
+  mounting_thread: "m3"
+  plunger_diameter_mm: 6.0
+  stroke_mm: 10.0
+  stylus_tip_diameter_mm: 7.0
+  stylus_total_extension_mm: 26.0
+
+hand_camera_uvc:
+  name: "眼在手上 1080P 无畸变 UVC 模组 (38x38mm 裸板)"
+  verified: false
+  verify_before_order: true
+  source: "nominal_38x38_uvc_pcb"
+  pcb_width_mm: 38.0
+  pcb_height_mm: 38.0
+  pcb_thickness_mm: 1.6
+  mounting_hole_pitch_mm: 34.0
+  mounting_thread: "m3"
+  lens_diameter_mm: 16.0
+  lens_protrusion_mm: 22.0
+  fov_half_angle_deg: 32.0
+
+sentry_camera_4k:
+  name: "高空 4K 广角 UVC 哨兵相机模组 (38x38mm 或 带壳版)"
+  verified: false
+  verify_before_order: true
+  source: "nominal_4k_uvc_module"
+  body_width_mm: 41.0
+  body_depth_mm: 41.0
+  body_height_mm: 24.0
+  mounting_hole_pitch_mm: 34.0
+  mounting_thread: "m3"
+  lens_diameter_mm: 20.0
+  lens_protrusion_mm: 24.0
+  fov_half_angle_deg: 42.0
+
+cooling_fan_120:
+  name: "12025 静音散热风扇 (120x120x25mm)"
+  verified: false
+  source: "nominal_standard_12025_fan"
+  width_mm: 120.0
+  depth_mm: 120.0
+  thickness_mm: 25.0
+  hole_pitch_mm: 105.0
+  hole_diameter_mm: 4.5
+
+silicone_pad:
+  name: "自粘防滑减震硅胶垫片 (1.0mm 厚)"
+  verified: false
+  source: "nominal_standard_silicone_sheet"
+  thickness_mm: 1.0
+  compression_allowance_mm: 0.2
+
+control_box:
+  name: "侧挂电控盒 (GRBL 主控 + 电源 + IEC 插座)"
+  verified: false
+  verify_before_order: true
+  source: "nominal_video_reference"
+  width_mm: 150.0
+  depth_mm: 95.0
+  height_mm: 110.0
+  mounting_hole_pitch_x_mm: 120.0
+  mounting_hole_pitch_z_mm: 80.0

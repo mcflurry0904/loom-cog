@@ -1,0 +1,18 @@
+# PROGRESS.md - loom-cog 执行进度
+
+状态标记：`[ ]` 未开始 | `[~]` 进行中 | `[x]` 已完成 | `[!]` BLOCKED
+
+- [x] M0：环境基线、`specs` 契约加载器、视频抽帧器 + 单测
+- [ ] M1：机械特征原语库与 COTS 禁区包络体 + 单测
+- [ ] M2：物理校验引擎、四视图离线渲染器与公差试片 `fit_test_coupon` + 单测
+- [ ] M3：手机定位夹具 `phone_clamp`、激光切割底板 `deck_plate`、风扇挂架 `fan_mount` + 零干涉单测
+- [ ] M4：Z 轴执行头组件、哨兵悬臂加强套件、龙门与电控箱套件 + 零干涉单测
+- [ ] M5：整机装配校验、淘宝制造包导出器（`dist/manufacture/`）与数字孪生导出器（`dist/twin/`）+ E2E 单测
+- [ ] M6：一键复验脚本 `scripts/verify_all.ps1`、全量编译实测与 `reports/final_summary.md` 收口
+
+## 当前状态快照
+
+- 当前里程碑：M0 通过，下一步 M1
+- 参考视频路径：`references/virtual-loom-3d-demo.mp4`
+- 目标主力工艺：`taobao_mjf_pa12`（结构件）+ `taobao_laser_fr4`（平面底板）
+- M0 · ruff、mypy strict、pytest -v（17 passed）、validate-specs 与 inspect-video 通过。

@@ -1,0 +1,53 @@
+# 标准 6.7 英寸直屏智能手机物理尺寸与禁区真值模板
+# 实际采购/上线真机前，请用游标卡尺量取对应机型参数并复制新建一份 YAML，将 verified 改为 true。
+
+phone:
+  model_id: "phone_standard_67"
+  display_name: "6.7寸标准直屏智能机 (标称模板)"
+  verified: false
+  verify_before_order: true
+  source: "nominal_67inch_smartphone"
+
+  # 机身外形尺寸（竖屏放置：X 为宽，Y 为高，Z 为厚）
+  body:
+    width_mm: 76.0
+    height_mm: 162.0
+    thickness_mm: 8.6
+    corner_radius_mm: 8.0
+
+  # 禁区 1：正面可触控屏幕安全区（夹具严禁侵入或遮挡）
+  screen_keepout:
+    margin_left_mm: 2.5
+    margin_right_mm: 2.5
+    margin_top_mm: 3.5
+    margin_bottom_mm: 3.5
+    clearance_above_glass_mm: 15.0  # 屏幕正上方保留压头活动净空
+
+  # 禁区 2：背部摄像头模组凸起（夹具底托与背板必须避让，防止手机翘起不平）
+  camera_bump_keepout:
+    from_left_mm: 4.0
+    from_top_mm: 4.0
+    width_mm: 34.0
+    height_mm: 40.0
+    protrusion_mm: 3.2
+
+  # 禁区 3：右侧电源键与音量键（夹爪严禁按压该段侧边）
+  side_buttons_keepout:
+    - side: "right"
+      from_bottom_mm: 78.0
+      length_mm: 52.0
+      protrusion_mm: 1.5
+      extra_clearance_mm: 4.0
+
+  # 禁区 4：底部 USB-C 充电口与插头弯折空间（夹具底部必须让出插头与线缆通道）
+  usb_port_keepout:
+    offset_from_center_x_mm: 0.0
+    plug_width_mm: 14.0
+    plug_thickness_mm: 8.0
+    elbow_reach_mm: 14.0  # 选用向背面下出线的预弯插头
+    plug_and_bend_length_mm: 32.0
+
+  # 禁区 5：背部核心发热散热区（尽量保留下方风道镂空，夹具不覆盖中心背板）
+  thermal_vent_zone:
+    margin_x_mm: 12.0
+    margin_y_mm: 28.0
