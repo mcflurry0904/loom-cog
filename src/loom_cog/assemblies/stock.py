@@ -7,7 +7,7 @@ import build123d as b
 
 from loom_cog import cots
 from loom_cog.parts.deck_plate import supports
-from loom_cog.parts.gantry_and_enclosure_kit import box_thickness, drive_levels
+from loom_cog.parts.gantry_and_enclosure_kit import box_thickness
 from loom_cog.parts.sentry_boom_kit import datums, optics
 from loom_cog.primitives import Point, at, cut, cylinder, plate
 from loom_cog.specs import Specs
@@ -91,6 +91,11 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
     c = cfg.cots
     z = m.levels_z_mm
     solids = {beam.name: beam.shape(cfg) for beam in beams(cfg)}
+    foot = c.frame_foot
+    pad = plate(foot.width_mm, foot.width_mm, foot.installed_height_mm)
+    for ix, x in enumerate((m.rails_mm.left, m.rails_mm.right)):
+        for iy, y in enumerate((-m.rails_mm.back, -m.rails_mm.front)):
+            solids[f"foot_{ix}_{iy}"] = at(pad, x, y, -z.deck_top_z)
     solids["sentry"] = optics(cfg)["sentry"]
     h = c.extrusion_2020.width_mm / 2
     top = z.mid_rail_center_z + h - z.deck_top_z
@@ -104,16 +109,11 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
         )
     for i, mount in enumerate(layout["nema17_corner_mount"]):
         solids[f"motor_{i}"] = mount.apply(at(cots.nema17(c), m.motion.motor_spindle_x_mm))
-    low, high = drive_levels(cfg)
+        solids[f"drive_{i}"] = mount.apply(at(cots.drive_pulley(cfg), m.motion.motor_spindle_x_mm))
+    idlers = cots.IdlerStack(cfg).bodies()
     for i, mount in enumerate(layout["idler_corner_mount"]):
-        for j, dz in enumerate((0, high - low)):
-            solids[f"idler_{i}_{j}"] = mount.apply(
-                at(
-                    cots.idler(c),
-                    m.motion.motor_spindle_x_mm,
-                    z=dz + m.motion.pulley_height_mm - c.gt2_idler_pulley.total_height_mm / 2,
-                )
-            )
+        for label, body in idlers.items():
+            solids[f"idler_{i}_{label}"] = mount.apply(at(body, m.motion.motor_spindle_x_mm))
     rail = c.linear_rail_mgn12h
     bridge = c.y_bridge
     upper = z.upper_gantry_rail_z - z.deck_top_z

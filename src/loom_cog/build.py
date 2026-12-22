@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import build123d as b
+
 from .assemblies import AssemblyReport, verify_machine
 from .assemblies.layout import Layout, layout
 from .checks import Inspection, inspect
@@ -20,6 +22,7 @@ class Build:
     placements: Layout
     reports: dict[str, Inspection]
     assembly: AssemblyReport | None
+    scene: dict[str, b.Solid]
 
     def count(self, key: str) -> int:
         return len(self.placements[key]) if self.parts[key].anchor else 1
@@ -37,12 +40,17 @@ def check(cfg: Specs, process: str, part: str | None = None) -> Build:
     parts = catalogue(cfg, process, part)
     reports = {k: inspect(p, cfg) for k, p in parts.items()}
     placements = layout(cfg)
-    assembly = verify_machine(cfg, parts, placements, process) if part is None else None
-    return Build(cfg, process, parts, placements, reports, assembly)
+    scene: dict[str, b.Solid] = {}
+    assembly = (
+        verify_machine(cfg, parts, placements, process, scene=scene) if part is None else None
+    )
+    return Build(cfg, process, parts, placements, reports, assembly, scene)
 
 
 def publish(job: Build, output: Path, twin: bool) -> None:
+    from .exporters.bundles import bundles
     from .exporters.manufacture import manufacture
+    from .exporters.review import review
     from .exporters.twin import export_twin
 
     output.mkdir(parents=True, exist_ok=True)
@@ -53,6 +61,9 @@ def publish(job: Build, output: Path, twin: bool) -> None:
         manufacture(stage / "manufacture", job)
         if twin:
             export_twin(stage / "twin", job.cfg, job.parts, job.process, job.placements)
+        if job.scene:
+            review(stage / "review", job)
+        bundles(stage, job, twin)
         for src in sorted(stage.rglob("*"), key=lambda p: p.name == "manifest.json"):
             if src.is_file():
                 dest = output / src.relative_to(stage)

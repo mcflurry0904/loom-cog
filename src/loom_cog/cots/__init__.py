@@ -1,11 +1,12 @@
 """Purchased-part envelopes. No item here is exported as a custom part."""
 
-from math import radians, tan
+from dataclasses import dataclass
+from math import radians, sqrt, tan
 
 import build123d as b
 
 from loom_cog.primitives import at, cut, cylinder, join, pattern, plate
-from loom_cog.specs import Camera, Cots, Hand, PhoneSpec, Sentry
+from loom_cog.specs import Camera, Cots, Hand, PhoneSpec, Sentry, Specs
 
 
 def extrusion_2020(c: Cots, length: float) -> b.Solid:
@@ -142,6 +143,85 @@ def idler(c: Cots) -> b.Solid:
         cylinder(p.outer_flange_diameter_mm, p.total_height_mm),
         cylinder(p.bore_diameter_mm, p.total_height_mm),
     )
+
+
+def sleeve(outer: float, inner: float, length: float) -> b.Solid:
+    """Annular space occupied by a spacer, shim, hub or bearing."""
+    if outer <= inner:
+        raise ValueError("invalid sleeve diameters")
+    return cut(cylinder(outer, length), cylinder(inner, length))
+
+
+@dataclass(frozen=True)
+class IdlerStack:
+    """Z=0 is the underside of the tensioner flange."""
+
+    cfg: Specs
+
+    @property
+    def base(self) -> float:
+        m = self.cfg.frame.machine.motion
+        p = self.cfg.cots.gt2_idler_pulley
+        return (
+            m.pulley_height_mm
+            - p.total_height_mm / 2
+            - self.cfg.features.heavy_plate_mm
+            - p.washer_thickness_mm
+        )
+
+    @property
+    def between(self) -> float:
+        return (
+            2 * self.cfg.frame.machine.motion.belt_half_pitch_mm
+            - self.cfg.cots.gt2_idler_pulley.total_height_mm
+        )
+
+    def bodies(self) -> dict[str, b.Solid]:
+        c = self.cfg.cots
+        p, bolt = c.gt2_idler_pulley, c.fasteners["m5"]
+        t = self.cfg.features.heavy_plate_mm
+        lower = t + p.washer_thickness_mm + self.base
+        upper = lower + p.total_height_mm + self.between
+        top = upper + p.total_height_mm
+        if p.axle_length_mm < top + p.top_shim_mm + bolt.nut_thickness_mm:
+            raise ValueError("idler axle too short for locknut")
+        pin = cylinder(bolt.nominal_diameter_mm, p.axle_length_mm)
+        cap = at(cylinder(bolt.head_diameter_mm, bolt.head_height_mm), z=-bolt.head_height_mm)
+
+        def shim(z: float, h: float) -> b.Solid:
+            return at(sleeve(p.sleeve_outer_mm, bolt.clearance_hole_mm, h), z=z)
+
+        return {
+            "axle": join(pin, cap),
+            "washer": at(
+                sleeve(p.washer_outer_mm, bolt.clearance_hole_mm, p.washer_thickness_mm), z=t
+            ),
+            "base": shim(t + p.washer_thickness_mm, self.base),
+            "lower": at(idler(c), z=lower),
+            "spacer": shim(lower + p.total_height_mm, self.between),
+            "upper": at(idler(c), z=upper),
+            "shim": shim(top, p.top_shim_mm),
+            # Conservative cylinder around the wrench flats.
+            "nut": at(
+                sleeve(
+                    2 * bolt.nut_across_flats_mm / sqrt(3),
+                    bolt.nominal_diameter_mm,
+                    bolt.nut_thickness_mm,
+                ),
+                z=top + p.top_shim_mm,
+            ),
+        }
+
+
+def drive_pulley(cfg: Specs) -> b.Solid:
+    p = cfg.cots.gt2_drive_pulley
+    z = cfg.frame.machine.motion.pulley_height_mm - p.belt_centre_from_base_mm
+    if (
+        z < cfg.features.heavy_plate_mm
+        or z + p.total_height_mm > cfg.cots.stepper_nema17.shaft_length_mm
+    ):
+        raise ValueError("pulley cannot seat on motor shaft")
+    return at(sleeve(p.outer_diameter_mm, p.bore_diameter_mm, p.total_height_mm), z=z)
 
 
 def control_box(c: Cots) -> b.Solid:

@@ -69,7 +69,14 @@ def _drive(cfg: Specs, process: str, motor: bool) -> PartArtifact:
                 )
         for side in (-1, 1):
             d.bores.append(at(window(10, 36, t, 2 * f.fillet_mm), x + side * 17))
-        hardware["M5 双层惰轮轴组（隔套、垫片、锁母）"] = 1
+        stack = cots.IdlerStack(cfg)
+        idler = c.gt2_idler_pulley
+        hardware[f"M5x{idler.axle_length_mm:g} 双层惰轮轴 + 锁母"] = 1
+        hardware[f"惰轮底平垫 Ø{idler.washer_outer_mm:g} × {idler.washer_thickness_mm:g}"] = 1
+        for length in (stack.base, stack.between, idler.top_shim_mm):
+            hardware[
+                f"惰轮内圈隔套 Ø{idler.sleeve_outer_mm:g} / Ø{c.fasteners['m5'].clearance_hole_mm:g} × {length:g}（可叠配）"
+            ] = 1
         title = "idler_corner_mount", "GT2 双层惰轮张紧角座"
         note = f"M5 tensioner   /   Y travel {travel:g}"
     return PartArtifact(

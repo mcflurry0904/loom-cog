@@ -19,7 +19,7 @@
 - **真实制造优先（面向淘宝 / 嘉立创代加工）**：基于 Python `build123d`（OpenCascade B-Rep 工业内核），原生导出无损解析曲面 `.step`（SLS/MJF 尼龙、SLA 韧性树脂）与 `.dxf`（激光切割板材），零手工画图、零网格破面。
 - **从理想视频到真实装配**：以 `references/virtual-loom-3d-demo.mp4` 为视觉参考蓝图，把理想化拼接结构拆解为 6 大可制造子系统与首单公差试片（Fit-Test Coupon）。
 - **硬件自动化单测（pytest 物理门禁）**：用代码做水密校验、布尔求交零干涉校验（避让屏幕、侧键、镜头凸起、USB-C 线缆、压头行程与相机 FOV）、孔距对齐校验与克重估价。
-- **双路编译（工厂包 + 数字孪生包）**：同一份参数化源码同时生成 `dist/manufacture/`（直接下单）与 `dist/twin/`（符合 `virtual-loom-3d` 坐标系与 `frame` / `carriage` / `slot` 锚点契约的 `.glb` + `manifest.json`）。
+- **双路编译（工厂包 + 数字孪生包）**：同一份参数化源码同时生成 `dist/manufacture/`（先试片与实测，再批量）与 `dist/twin/`（符合 `virtual-loom-3d` 坐标系与 `frame` / `carriage` / `slot` 锚点契约的 `.glb` + `manifest.json`）。
 
 ## 预留参考视频路径
 
@@ -33,22 +33,62 @@ references/virtual-loom-3d-demo.mp4
 
 ## 快速开始
 
-```bash
-# 1. 创建独立 Python 3.11+ 虚拟环境并安装依赖
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+在 Windows x64 的仓库根目录执行。已安装本项目 `.venv` 时直接跑复验即可。脚本使用本地解释器，不下载依赖。
 
-# 2. 校验规格配置与运行物理自动化单测
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify_all.ps1
+```
+
+新机器首次安装需要包源或本地 wheel 缓存。此处给出经过验证的 Python 3.12 依赖组合。也可用标准 `venv` 与 `pip` 安装相同约束。
+
+```powershell
+uv venv --python 3.12 .venv
+uv pip install --python .venv\Scripts\python.exe -c requirements-win-py312.txt -e ".[dev]"
+```
+
+### 日常使用
+
+```powershell
+.\.venv\Scripts\Activate.ps1
 loom-cog validate-specs
-pytest -v --cov=loom_cog
-
-# 3. 编译公差试片（淘宝首单验证件）
+loom-cog inspect-video
 loom-cog coupon --process taobao_mjf_pa12
-
-# 4. 全量编译工厂下单包（STEP/DXF/BOM/四视图）与数字孪生挂载包（GLB/manifest）
+loom-cog check --part phone_clamp
+loom-cog build --part z_head_carriage --export-twin
+loom-cog check --all
 loom-cog build --all --process taobao_mjf_pa12 --export-twin
 ```
+
+- 仅手动复核视频时需要本机 ffmpeg 和原片。抽帧索引在 `workspace/video_frames/index.json`。缺片时提示并正常退出。见[影像分析](reports/video_analysis.md)。
+- `--part` 接受单件 ID 或套件名。选件默认输出到 `dist/selected/<ID>/`。可用 `--output` 指定独立目录。单件检查只验证本件，整机发布需跑 `--all`。
+- 试片单独编译到 `dist/manufacture/fit_test_coupon/`。首单用与批量相同的工艺。用实物更新 `specs/cots.yaml`、`specs/phones/`、`specs/processes.yaml` 后重新全量编译，确保询价包也已更新。外购预算假设在 `specs/purchasing.yaml`。
+
+### 试片与实测数据
+
+可以在 Git 忽略的目录保留独立批次。首次复制后，在副本里回填卡尺数据、试片补偿和实际价格。记录见 [测量记录表](reports/measurement_record.md)。请保留测量原件，构建只在输出目录内写文件。
+
+```powershell
+New-Item -ItemType Directory -Path workspace -Force | Out-Null
+Copy-Item -LiteralPath specs -Destination workspace\sample-01 -Recurse
+loom-cog validate-specs --specs workspace\sample-01
+loom-cog coupon --specs workspace\sample-01 --output workspace\sample-01-out
+loom-cog check --specs workspace\sample-01 --all
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1 -SpecRoot workspace\sample-01 -OutputRoot workspace\sample-01-out
+```
+
+`build` 也接受 `--specs` 和 `--output`。脚本从仓库根解析相对路径，先按仓库基准运行回归测试，再用指定批次校验、编译并审核实际产物。每个批次单独设输出目录，避免新价格和旧询价单混用。若更换手机，将机型 YAML 放进该批次的 `phones/`，在 `machine_frame.yaml` 的 `default_phone_spec` 选择。一次整机编译使用同一机型模板。
+
+### 全量输出与下单顺序
+
+| 顺序 | 文件 | 用途 |
+|---|---|---|
+| 1 | [总采购表](dist/manufacture/MASTER_BOM.md) · [复核记录表](reports/measurement_record.md) · [装配手册](dist/manufacture/ASSEMBLY_GUIDE.md) | 核对标准件、五金、裁垫、型材下料和待测项 |
+| 2 | [公差试片](dist/orders/00_coupon.zip) | 首单只打这一件，试插 M3/M4/M5、螺母和防转键 |
+| 3 | [整机图](dist/review/assembly.png) · [参考装配 STEP](dist/review/assembly_reference.step) | 检查台面、头部和槽位关系，含简化外购包络，仅供装配参考 |
+| 4 | [结构件](dist/orders/01_print.zip) · [底板](dist/orders/02_sheet.zip) | 校准后分开询价，先试一槽和执行头。按各自 ORDER.txt 数量核对，避免 STEP 与 3MF 重复计件 |
+| 5 | [挂载包](dist/twin.zip) · [场景清单](dist/twin/manifest.json) | 使用 [Three.js 锚点约定](docs/TWIN_CONTRACT.md)，按矩阵八槽预设装载 |
+
+实测前请保留 `verified: false`。制造文件和整机图均由本地命令生成，Git 只保存源码、规格与[本次验收记录](reports/final_summary.md)。
 
 ## 目录结构
 
@@ -64,5 +104,7 @@ loom-cog/
 ├── docs/                         # 视频结构拆解、架构设计、淘宝DFM规范、数字孪生契约与开发计划
 ├── src/loom_cog/                 # 核心建模、禁区包络、干涉校验与双路导出源码
 ├── tests/                        # 物理单测与编译链路回归测试
-└── dist/                         # 编译产物（manufacture/ 发淘宝下单，twin/ 喂数字孪生）
+├── scripts/                      # 全量离线复验及实际产物回读
+├── reports/                      # 影像分析、最终验收与单件核算
+└── dist/                         # manufacture/、orders/、review/、twin/ 和 twin.zip
 ```

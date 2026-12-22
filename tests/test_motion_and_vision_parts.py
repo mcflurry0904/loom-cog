@@ -3,6 +3,7 @@ from math import hypot, radians, tan
 
 import pytest
 
+from loom_cog import cots
 from loom_cog.checks import aligned, clearance, inspect
 from loom_cog.parts.gantry_and_enclosure_kit import drive_levels, gantry_and_enclosure_kit
 from loom_cog.parts.sentry_boom_kit import datums, optics, sentry_boom_kit
@@ -83,3 +84,34 @@ def test_sentry_coverage(cfg):
         for x, y in pattern(p.width_mm, p.height_mm):
             assert hypot(pos.xy[0] + x - stage[0], pos.xy[1] + y - stage[1]) < radius
     assert drive_levels(cfg) == (43, 87)
+
+
+def test_tensioner_stack(cfg, motion):
+    saddle = next(p for p in motion if p.part_id == "idler_corner_mount")
+    stack = cots.IdlerStack(cfg)
+    assert (stack.base, stack.between) == (3.75, 35.5)
+    parts = stack.bodies()
+    for i, name in enumerate(("lower", "upper")):
+        assert parts[name].bounding_box().center().Z == pytest.approx(15 + 44 * i)
+    for sign in (-1, 1):
+        for key, body in parts.items():
+            moved = body.translate(
+                (
+                    cfg.frame.machine.motion.motor_spindle_x_mm,
+                    sign * cfg.features.tensioner_travel_mm / 2,
+                    0,
+                )
+            )
+            assert clearance(saddle.solid, moved, key) == 0
+
+
+def test_short_axle_and_motor_shaft(cfg):
+    c = cfg.cots
+    axle = c.gt2_idler_pulley.model_copy(update={"axle_length_mm": 60})
+    motor = c.stepper_nema17.model_copy(update={"shaft_length_mm": 16})
+    stock = c.model_copy(update={"gt2_idler_pulley": axle, "stepper_nema17": motor})
+    bad = cfg.model_copy(update={"cots": stock})
+    with pytest.raises(ValueError, match="too short"):
+        cots.IdlerStack(bad).bodies()
+    with pytest.raises(ValueError, match="motor shaft"):
+        cots.drive_pulley(bad)

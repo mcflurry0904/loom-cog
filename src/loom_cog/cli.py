@@ -48,13 +48,13 @@ def inspect_video(video: Path = REFERENCE) -> None:
 
 
 @app.command()
-def coupon(process: str = DEFAULT_PRINT, output: Path = Path("dist")) -> None:
+def coupon(process: str = DEFAULT_PRINT, output: Path = Path("dist"), specs: Path = SPECS) -> None:
     """Compile the first-order calibration piece."""
     from .checks import inspect
     from .exporters.single import write_part
     from .parts.fit_test_coupon import fit_test_coupon
 
-    cfg = read_specs()
+    cfg = read_specs(specs)
     if process not in cfg.processes or cfg.processes[process].category != "3d_print":
         raise typer.BadParameter(f"未知打印工艺 {process}")
     part = fit_test_coupon(cfg, process)
@@ -63,12 +63,12 @@ def coupon(process: str = DEFAULT_PRINT, output: Path = Path("dist")) -> None:
     typer.echo(f"{path}  {report.mass_g:.2f} g  CNY {report.unit_price_cny:.2f}")
 
 
-def _checked(part: str | None, all_parts: bool, process: str) -> "Build":
+def _checked(part: str | None, all_parts: bool, process: str, specs: Path) -> "Build":
     from .build import check as inspect_build
 
     if (part is not None) == all_parts:
         raise typer.BadParameter("请指定 --part ID 或 --all，二选一")
-    cfg = read_specs()
+    cfg = read_specs(specs)
     try:
         job = inspect_build(cfg, process, part)
     except ValueError as exc:
@@ -95,9 +95,10 @@ def check(
     part: str | None = None,
     all_parts: bool = typer.Option(False, "--all"),
     process: str = DEFAULT_PRINT,
+    specs: Path = SPECS,
 ) -> None:
     """Inspect a part, kit or the complete installation."""
-    _checked(part, all_parts, process)
+    _checked(part, all_parts, process, specs)
 
 
 @app.command()
@@ -107,11 +108,12 @@ def build(
     process: str = DEFAULT_PRINT,
     export_twin: bool = False,
     output: Path | None = None,
+    specs: Path = SPECS,
 ) -> None:
     """Generate manufacturing assets and optionally the Three.js package."""
     from .build import publish
 
-    job = _checked(part, all_parts, process)
+    job = _checked(part, all_parts, process, specs)
     root = output or (Path("dist/selected") / part if part else Path("dist"))
     publish(job, root, export_twin)
     typer.echo(f"已生成 {root}")

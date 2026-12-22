@@ -1,6 +1,8 @@
 import json
+import shutil
 from collections import Counter
 from dataclasses import replace
+from zipfile import ZipFile
 
 import build123d as b
 import ezdxf
@@ -46,10 +48,68 @@ def test_machine_report(compiled):
     assert len(gates["booleans_mm3"]) > 100
     assert max(gates["booleans_mm3"].values()) <= 1e-6
     assert gates["travel_mm"]["beam to mast"] >= 2
+    assert gates["travel_mm"]["controller to bench"] == pytest.approx(10)
+    assert tuple(beam["start"] for beam in report["beams"] if beam["name"] == "X beam") == (
+        [-40, -156, 146],
+    )
+    assert [s.bounding_box().min.Z for k, s in job.scene.items() if k.startswith("foot_")] == [
+        -120
+    ] * 4
+    assert gates["travel_mm"]["X guide end margin"] == pytest.approx(17.3)
+    assert gates["travel_mm"]["Y guide 0 end margin"] == pytest.approx(6.3)
+    margins = [v for k, v in gates["travel_mm"].items() if k.endswith("release margin")]
+    assert len(margins) == 8 and min(margins) == pytest.approx(2.75)
+    for i in (0, 1):
+        assert gates["travel_mm"][f"plate to bridge {i}"] > 4
+        assert gates["booleans_mm3"][f"X travel MGN12H / bridge {i}"] == 0
     assert gates["travel_mm"]["stroke min Z"] == pytest.approx(
         job.cfg.features.pad_lift_mm + job.cfg.phone.body.thickness_mm
     )
     assert set(report["mounts"]) == set(job.parts) - {"fit_test_coupon"}
+
+
+def test_review_and_seating(compiled):
+    job, root = compiled
+    scene = job.scene
+    assert sum(k.startswith("phone_clamp_") for k in scene) == 16 + 80
+    assert sum("_ring_" in k for k in scene) == 24
+    assert sum(k.startswith("hand_cam_bracket_spacer") for k in scene) == 4
+    assert scene["stroke"].bounding_box().min.Z == pytest.approx(22.2)
+    assert scene["MGN12H"].bounding_box().center().X == pytest.approx(200)
+    with Image.open(root / "review" / "assembly.png") as image:
+        assert image.width >= 1800 and image.height >= 1200
+        image.verify()
+    assembly = b.import_step(root / "review" / "assembly_reference.step")
+    assert assembly.is_valid() and len(assembly.solids()) == len(scene)
+    assert sum(s.volume for s in assembly.solids()) == pytest.approx(
+        sum(s.volume for s in scene.values()), rel=1e-6
+    )
+
+
+def test_order_separation(compiled):
+    job, root = compiled
+    for name, extension, n in (
+        ("00_coupon", ".step", 1),
+        ("01_print", ".step", 14),
+        ("02_sheet", ".dxf", 1),
+    ):
+        with ZipFile(root / "orders" / (name + ".zip")) as archive:
+            assert archive.testzip() is None
+            note = archive.read("ORDER.txt").decode("utf-8-sig")
+            files = set(archive.namelist()) - {"ORDER.txt"}
+            assert len(files) == n
+            assert "元" not in note and "预算" not in note
+            assert ("fit_test_coupon.step" in files) == (name == "00_coupon")
+            for filename in files:
+                assert filename.endswith(extension)
+                key = filename.removesuffix(extension)
+                assert f"{filename}    × {job.count(key)} 件" in note
+                assert (
+                    archive.read(filename) == (root / "manufacture" / key / filename).read_bytes()
+                )
+    with ZipFile(root / "twin.zip") as archive:
+        assert set(archive.namelist()) == {p.name for p in (root / "twin").iterdir()}
+        assert archive.testzip() is None
 
 
 def test_manufacturing_roundtrip(compiled):
@@ -136,6 +196,48 @@ def test_glb_roundtrip(compiled):
     assert len(ids) == 49
 
 
+def test_all_world_poses(compiled):
+    """Play the manifest as a consumer, then compare to the neutral STEP scene."""
+    job, root = compiled
+    folder = root / "twin"
+    doc = read(folder / "manifest.json")
+    anchors = doc["anchor_bindings"]
+    stations = {s["instance_id"]: s for s in anchors["slot"]["stations"]}
+    count = 0
+
+    def matrix(pose):
+        yaw = np.deg2rad(pose["rotation_deg"][1])
+        result = trimesh.transformations.rotation_matrix(yaw, [0, 1, 0])
+        result[:3, 3] = pose["position_mm"]
+        return result
+
+    for part in doc["parts"]:
+        mesh = trimesh.load_mesh(folder / part["glb_path"])
+        for instance in part["instances"]:
+            parent = np.eye(4)
+            key = instance["instance_id"]
+            if part["anchor"] == "slot":
+                parent = matrix(stations[instance["slot_id"]])
+            elif part["anchor"] == "carriage":
+                key = part["part_id"]
+                parent[:3, 3] = (
+                    np.array([200, 0, 200]) + anchors["carriage"]["offset_from_state_tick_mm"]
+                )
+            else:
+                parent[:3, 3] = anchors["frame"]["position_mm"]
+            mounted = mesh.copy().apply_transform(parent @ matrix(instance))
+            body = job.scene[key]
+            box = body.bounding_box()
+            expected = [[box.min.X, box.min.Z, -box.max.Y], [box.max.X, box.max.Z, -box.min.Y]]
+            np.testing.assert_allclose(mounted.bounds, expected, atol=5e-5, rtol=0)
+            centre = body.center(b.CenterOf.MASS)
+            np.testing.assert_allclose(
+                mounted.center_mass, [centre.X, centre.Z, -centre.Y], atol=0.03, rtol=0
+            )
+            count += 1
+    assert count == sum(len(ms) for ms in job.placements.values()) == 49
+
+
 def test_fail_closed(cfg, tmp_path, monkeypatch):
     job = check(cfg, DEFAULT_PRINT, "cable_clip_2020")
 
@@ -163,6 +265,14 @@ def test_bad_placement(cfg):
     mounts["fan_mount"][0] = replace(mounts["fan_mount"][0], offset=mounts["fan_mount"][1].offset)
     with pytest.raises(Rejected, match="collision"):
         verify_machine(cfg, parts, mounts, DEFAULT_PRINT)
+    mounts = layout(cfg)
+    mounts["phone_clamp_slider"].pop()
+    with pytest.raises(Rejected, match="missing or duplicate"):
+        verify_machine(cfg, parts, mounts, DEFAULT_PRINT)
+    mounts = layout(cfg)
+    mounts["solenoid_mount"][0] = replace(mounts["solenoid_mount"][0], offset=(0, 0, 5))
+    with pytest.raises(Rejected, match="carriage offset"):
+        verify_machine(cfg, parts, mounts, DEFAULT_PRINT)
 
 
 def test_cli(tmp_path):
@@ -181,3 +291,41 @@ def test_cli(tmp_path):
     assert output.exit_code == 0 and not (tmp_path / "twin").exists()
     assert (tmp_path / "manufacture" / "fan_mount" / "fan_mount.step").is_file()
     assert twin.y_up((1, 2, 3)) == (1, 3, -2)
+
+
+def test_separate_measurement_profile(tmp_path):
+    # A buyer can keep caliper data outside Git. Both manufacture and twin
+    # must see this same profile while the reference tests keep their baseline.
+    specs = shutil.copytree("specs", tmp_path / "sample profile")
+    frame = specs / "machine_frame.yaml"
+    frame.write_text(
+        frame.read_text(encoding="utf8").replace("matrix_67.yaml", "phone_standard_67.yaml"),
+        encoding="utf8",
+    )
+    process = specs / "processes.yaml"
+    process.write_text(
+        process.read_text(encoding="utf8").replace(
+            "extrusion_slot_boss_clearance_mm: 0.20", "extrusion_slot_boss_clearance_mm: 0.28"
+        ),
+        encoding="utf8",
+    )
+    run = CliRunner()
+    out = tmp_path / "sample order"
+    spec = ["--specs", str(specs)]
+    publish_to = [*spec, "--output", str(out)]
+    assert run.invoke(app, ["check", "--part", "phone_clamp_slider", *spec]).exit_code == 0
+    assert run.invoke(app, ["coupon", *publish_to]).exit_code == 0
+    doc = read(out / "manufacture" / "fit_test_coupon" / "manifest.json")
+    assert "key width 5.72" in doc["notes"][-1]
+    result = run.invoke(
+        app, ["build", "--part", "phone_clamp_slider", "--export-twin", *publish_to]
+    )
+    assert result.exit_code == 0, result.output
+    assert read(out / "twin" / "manifest.json")["anchor_bindings"]["slot"]["phone_size_mm"] == [
+        76,
+        162,
+        8.6,
+    ]
+    assert (
+        "76 x 162" in read(out / "manufacture" / "phone_clamp_slider" / "manifest.json")["notes"][0]
+    )

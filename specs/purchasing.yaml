@@ -3,7 +3,7 @@ verified: false
 source: nominal_budget_scenario
 extrusion_cny_per_m: 16.0
 lines:
-  - {name: "2020 角码与梁连接包（角码、内连接、端盖、脚垫）", count: 1, unit_cny: 80.0}
+  - {name: "2020 连接包（角码、内连接、端盖及 4 只柱底脚座总成）", count: 1, unit_cny: 80.0}
   - {name: "M3/M4/M5 五金、T 母、隔套、硅胶垫及扎带（见下表展开）", count: 1, unit_cny: 85.0}
   - {name: "MGN12 导轨配 MGN12H 滑块（X 一套，Y 两套）", count: 3, unit_cny: 60.0}
   - {name: "CoreXY 横梁端座含转向轮（按图核实配套）", count: 2, unit_cny: 45.0}

@@ -9,7 +9,7 @@ from loom_cog.checks import aligned, clearance, inspect
 from loom_cog.exporters.single import write_dxf
 from loom_cog.parts.deck_plate import deck_plate, slot_xy
 from loom_cog.parts.fan_mount import fan_mount
-from loom_cog.parts.phone_clamp import phone_clamp
+from loom_cog.parts.phone_clamp import mount_points, phone_clamp
 from loom_cog.primitives import at, cylinder, pattern
 from loom_cog.specs import DEFAULT_PRINT, DEFAULT_SHEET
 
@@ -52,6 +52,11 @@ def test_seated_pair(cfg, process):
         assert clearance(right.solid, at(left.solid, x=90), "column") == 0
         assert clearance(right.solid, at(left.solid, y=-180), "row") == 0
         assert clearance(right.solid, at(cots.phone_body(phone), x=90), "next body") == 0
+        # Release the slider from mid-slot to its outward stop. The fixed
+        # datum rail of the next station must still accept its own phone.
+        released = at(right.solid, x=cfg.features.clamp_travel_mm / 2)
+        assert clearance(released, at(left.solid, x=90), "released / next datum") == 0
+        assert clearance(released, at(cots.phone_body(phone), x=90), "released / next body") == 0
 
 
 def test_deck_alignment(cfg, deck):
@@ -101,3 +106,12 @@ def test_fan(cfg):
     assert aligned(installed, [(x, y, 0) for x, y in pattern(105, 105)], "fan") == 0
     assert len([h for h in mount.holes if h.name.startswith("rail")]) == 2
     assert cfg.processes[DEFAULT_SHEET].sheet_thickness_mm == 3
+
+
+def test_wide_phone_installation_limits(cfg):
+    wide = cfg.phones["phones/phone_standard_67.yaml"]
+    for sliding in (True, False):
+        assert mount_points(cfg, cfg.phone, sliding) == mount_points(cfg, wide, sliding)
+    oversized = wide.model_copy(update={"body": wide.body.model_copy(update={"width_mm": 79})})
+    with pytest.raises(ValueError, match="driver clearance"):
+        mount_points(cfg, oversized, True)

@@ -106,6 +106,11 @@ class Extrusion(Component):
     center_bore_diameter_mm: Length
 
 
+class Foot(Component):
+    width_mm: Length
+    installed_height_mm: Length
+
+
 class Fastener(Provenance):
     nominal_diameter_mm: Length
     clearance_hole_mm: Length
@@ -152,6 +157,18 @@ class Idler(Component):
     belt_width_mm: Length
     total_height_mm: Length
     bore_diameter_mm: Length
+    axle_length_mm: Length
+    sleeve_outer_mm: Length
+    washer_outer_mm: Length
+    washer_thickness_mm: Length
+    top_shim_mm: Length
+
+
+class DrivePulley(Component):
+    outer_diameter_mm: Length
+    bore_diameter_mm: Length
+    total_height_mm: Length
+    belt_centre_from_base_mm: Length
 
 
 class Solenoid(Component):
@@ -178,6 +195,7 @@ class Hand(Camera):
     pcb_width_mm: Length
     pcb_height_mm: Length
     pcb_thickness_mm: Length
+    spacer_outer_mm: Length
 
 
 class Sentry(Camera):
@@ -198,6 +216,8 @@ class Fan(Component):
 class Pad(Component):
     thickness_mm: Length
     compression_allowance_mm: Length
+    fan_ring_outer_mm: Length
+    fan_ring_inner_mm: Length
 
     @property
     def recess(self) -> float:
@@ -223,12 +243,14 @@ class Bridge(Component):
 
 
 class Cots(Spec):
+    frame_foot: Foot
     y_bridge: Bridge
     extrusion_2020: Extrusion
     fasteners: dict[Screw, Fastener]
     linear_rail_mgn12h: Rail
     stepper_nema17: Motor
     gt2_idler_pulley: Idler
+    gt2_drive_pulley: DrivePulley
     gt2_clamp: BeltClamp
     solenoid_actuator: Solenoid
     hand_camera_uvc: Hand
@@ -241,6 +263,17 @@ class Cots(Spec):
     def check_cots(self) -> Self:
         if self.silicone_pad.recess <= 0 or set(self.fasteners) != {"m3", "m4", "m5"}:
             raise ValueError("invalid pad or incomplete fasteners")
+        drive = self.gt2_drive_pulley
+        idler = self.gt2_idler_pulley
+        if (
+            drive.bore_diameter_mm != self.stepper_nema17.shaft_diameter_mm
+            or idler.bore_diameter_mm != self.fasteners["m5"].nominal_diameter_mm
+            or not self.fasteners["m5"].clearance_hole_mm
+            < idler.sleeve_outer_mm
+            < idler.outer_flange_diameter_mm
+            or not 0 < drive.belt_centre_from_base_mm < drive.total_height_mm
+        ):
+            raise ValueError("inconsistent GT2 stack or nominal shaft sizes")
         for key, fastener in self.fasteners.items():
             if not (
                 int(key[1:])
@@ -485,6 +518,13 @@ class Specs(Spec):
         ):
             raise ValueError("inconsistent levels or sheet thickness")
         width = self.cots.extrusion_2020.width_mm
+        half = self.cots.extrusion_2020.height_mm / 2
+        if (
+            abs(z.lower_rail_center_z - half - self.cots.frame_foot.installed_height_mm) > 1e-6
+            or abs(m.frame_outer_mm.height_z - z.upper_gantry_rail_z - half) > 1e-6
+            or self.cots.frame_foot.width_mm > width
+        ):
+            raise ValueError("foot stack or frame height mismatch")
         if (
             r.right - r.left + width != m.frame_outer_mm.width_x
             or r.front - r.back + width != m.frame_outer_mm.depth_y

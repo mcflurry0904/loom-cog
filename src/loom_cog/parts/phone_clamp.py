@@ -7,11 +7,26 @@ from loom_cog.specs import DEFAULT_PRINT, PhoneSpec, Specs
 
 
 def mount_points(cfg: Specs, phone: PhoneSpec, sliding: bool) -> list[XY]:
-    # Stagger ears in the 18 mm aisle. The right-hand bolt clears the button band.
-    pitch = cfg.frame.deck_plate.clamp_mount_slot_pitch_mm
+    # One jig for both print processes and phone sizes. Reserve half the
+    # cross-slot travel when opening towards the next station. The bolt
+    # remains at the same deck X when the sliding ear is released.
+    frame = cfg.frame
+    pitch = frame.deck_plate.clamp_mount_slot_pitch_mm
     side = 1 if sliding else -1
-    offset = cfg.cots.fasteners["m4"].head_diameter_mm / 2 + cfg.features.clamp_travel_mm / 2 + 1
-    x = side * (phone.body.width_mm / 2 + offset)
+    slots = frame.phone_slots.layout
+    clearance = max(
+        p.clearance_loose_mm for p in cfg.processes.values() if p.category == "3d_print"
+    )
+    head = cfg.cots.fasteners["m4"].head_diameter_mm / 2
+    reach = phone.body.width_mm / 2 + head + cfg.features.clamp_travel_mm
+    for s in slots:
+        for other in slots:
+            dx = other.center_x_mm - s.center_x_mm
+            if dx > 0 and abs(s.center_y_mm - other.center_y_mm) < phone.body.height_mm:
+                reach = min(reach, (dx - cfg.features.clamp_travel_mm) / 2 - clearance)
+    if reach - phone.body.width_mm / 2 < head + clearance:
+        raise ValueError("no M4 driver clearance between phones")
+    x = side * reach
     return [(x, j * pitch) for j in ((-1, 3) if sliding else (-2, 1))]
 
 
@@ -41,6 +56,7 @@ def _rail(cfg: Specs, phone: PhoneSpec, process: str, sliding: bool) -> PartArti
     # spreads the load from each end stop without extending into the lens zone.
     members = [at(plate(ledge, 2 * half - wall, web), x0, end * wall / 2, -lift)]
     recesses = []
+    pads = {}
     holes = []
     walls = []
     y_end = end * (half + proud + wall / 2)
@@ -76,6 +92,12 @@ def _rail(cfg: Specs, phone: PhoneSpec, process: str, sliding: bool) -> PartArti
         )
     )
     walls.append(Wall("end stop", (stop_x, y_end, ztop / 2), "Y"))
+    pads["end"] = at(
+        plate(2 * wall, pad.thickness_mm, wall),
+        stop_x,
+        end * (half + pad.thickness_mm / 2),
+        (ztop - wall) / 2,
+    )
 
     # Side fingers clear both the button interval and the neighbouring ears.
     fingers = (-(half - 18), half - 10 if sliding else half - 40)
@@ -99,11 +121,23 @@ def _rail(cfg: Specs, phone: PhoneSpec, process: str, sliding: bool) -> PartArti
             )
         )
         walls.append(Wall(f"side {i}", (centre, y, ztop / 2), "X"))
+        pads[f"side_{i}"] = at(
+            plate(pad.thickness_mm, finger_len - 2 * radius, wall),
+            edge + side * pad.thickness_mm / 2,
+            y,
+            (ztop - wall) / 2,
+        )
     for i, y in enumerate((18 - half, half - 18)):
         recesses.append(
             at(tools.pad_pocket(ledge - 2 * p.min_feature_mm, 12), x0, y, -pad.thickness_mm)
         )
         walls.append(Wall(f"pad floor {i}", (x0, y, -lift / 2), "Z"))
+        pads[f"foot_{i}"] = at(
+            plate(ledge - 2 * p.min_feature_mm, 12, pad.thickness_mm),
+            x0,
+            y,
+            -pad.thickness_mm,
+        )
 
     bolt = cfg.cots.fasteners["m4"]
     for i, (x, y) in enumerate(mount_points(cfg, phone, sliding)):
@@ -140,8 +174,12 @@ def _rail(cfg: Specs, phone: PhoneSpec, process: str, sliding: bool) -> PartArti
             f"2 x M4    /    {'X travel ' + str(f.clamp_travel_mm) if sliding else 'datum'}",
             f"Back lift {lift:g}   /   {pad.thickness_mm:g} silicone in {pad.recess:g} recesses",
         ),
-        {"M4x14 内六角 + 平垫 + 防松螺母": 2, "1 mm 自粘硅胶垫（按槽裁）": 5},
+        {
+            "M4x14 内六角 + 平垫 + 防松螺母": 2,
+            f"{pad.thickness_mm:g} mm 自粘硅胶垫（按槽裁）": len(pads),
+        },
         zones,
+        pads,
     )
 
 

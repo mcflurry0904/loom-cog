@@ -40,3 +40,6 @@ class PartArtifact:
     notes: tuple[str, ...]
     hardware: dict[str, int] = field(default_factory=dict)
     keepouts: dict[str, b.Solid] = field(default_factory=dict)
+    # Local, purchased inserts, e.g. pads in a pocket. Never fuse these
+    # into the shop STEP or count them as additional printed parts.
+    inserts: dict[str, b.Solid] = field(default_factory=dict)

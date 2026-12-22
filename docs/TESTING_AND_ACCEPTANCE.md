@@ -28,3 +28,18 @@ loom-cog validate-specs
 loom-cog coupon --process taobao_mjf_pa12
 loom-cog build --all --process taobao_mjf_pa12 --export-twin
 ```
+
+## 4. 离线复验
+
+在 Windows 仓库根目录运行 `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1`。脚本直接调用项目 `.venv\Scripts`，切换至仓库根并在退出时恢复工作目录和进程环境。仅需提前按 README 装好依赖。视频分析单独执行，测试用临时样本模拟 ffmpeg，复验无需网络、显示器、上游仓库或原片。
+
+- 实际构建前执行静态检查、严格类型检查、物理试验与临时目录端到端导出。每个核心模块用已执行行数除以语句总数分别判定 85% 门槛。原始数据见 `workspace/coverage.json`。
+- `scripts/audit_release.py` 再次读取实际发布的 STEP、3MF、DXF、PNG、GLB、清单与压缩包，核对数量、体积、报价、装配校验、挂载分组、单件边界和归档的文件内容。结果写到 `workspace/release-audit.json`。任一步出错即返回非零退出码。
+- `dist/manufacture/assembly.json` 记录每个接触、对齐与求交项目。轴向包围盒可排除完全分离或仅边界相接的候选，对其余候选做 OCCT 求交。XY 行程采用连续保守扫掠包络，压头按全伸位置检查，参考 STEP 显示收回位置。
+- 壁厚记录是对指定受力截面的实体测量。布尔零干涉针对已建模包络。校验不涵盖实际加工偏差、所有紧固件、柔性线缆和皮带路径、振动、热负荷或电气性能。按装配手册完成实机验收。
+
+## 5. 批次复验
+
+仓库的回归用例以八槽预设和随仓库交付的两个手机模板为基准。实测数据可放到独立目录，详见 [README](../README.md)。`-SpecRoot` 决定实际构建的规格，`-OutputRoot` 决定试片和整机产物的保存位置。覆盖率与审计摘要始终写入 `workspace/`，表示最近一次成功运行的结果。请先确认脚本退出码为 0，再交付该次输出。
+
+审计对每份 3MF 用 Lib3MF 严格模式核查单位、构建项、网格方向和流形，并由 trimesh 独立比对解析体积。对板材 DXF 则按端点拼接直线和圆弧，检查闭环及环数，以线积分计算去掉全部内孔的净面积，再乘板厚与实际 STEP 的体积对照。

@@ -11,6 +11,14 @@ extrusion_2020:
   slot_depth_mm: 6.0
   center_bore_diameter_mm: 5.0
 
+frame_foot:
+  name: "2020 端面脚座总成（含防滑垫和连接件，受载安装包络）"
+  source: nominal_end_foot
+  verified: false
+  verify_before_order: true
+  width_mm: 20.0
+  installed_height_mm: 16.0
+
 fasteners:
   m3:
     verified: false
@@ -76,6 +84,21 @@ gt2_idler_pulley:
   belt_width_mm: 6.0
   total_height_mm: 8.5
   bore_diameter_mm: 5.0
+  axle_length_mm: 70.0
+  sleeve_outer_mm: 7.0
+  washer_outer_mm: 12.0
+  washer_thickness_mm: 1.0
+  top_shim_mm: 1.0
+
+gt2_drive_pulley:
+  name: "GT2 同步轮（含轮毂，按皮带中心定位）"
+  verified: false
+  source: nominal_gt2_drive
+  verify_before_order: true
+  outer_diameter_mm: 18.0
+  bore_diameter_mm: 5.0
+  total_height_mm: 16.0
+  belt_centre_from_base_mm: 7.0
 
 solenoid_actuator:
   name: "推拉式直流电磁铁 (12V/24V 微型弹簧复位)"
@@ -100,6 +123,7 @@ hand_camera_uvc:
   pcb_width_mm: 38.0
   pcb_height_mm: 38.0
   pcb_thickness_mm: 1.6
+  spacer_outer_mm: 5.0
   mounting_hole_pitch_mm: 34.0
   mounting_thread: "m3"
   lens_diameter_mm: 16.0
@@ -137,6 +161,8 @@ silicone_pad:
   source: "nominal_standard_silicone_sheet"
   thickness_mm: 1.0
   compression_allowance_mm: 0.2
+  fan_ring_outer_mm: 12.0
+  fan_ring_inner_mm: 4.5
 
 control_box:
   name: "侧挂电控盒 (GRBL 主控 + 电源 + IEC 插座)"

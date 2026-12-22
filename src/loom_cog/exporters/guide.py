@@ -1,11 +1,52 @@
 """Assembly instructions use the same datums as the geometric gates."""
 
+from loom_cog import cots
 from loom_cog.assemblies.layout import fans, guide_height
 from loom_cog.assemblies.stock import cross_beam
 from loom_cog.build import Build
 from loom_cog.parts.gantry_and_enclosure_kit import drive_levels
 from loom_cog.parts.sentry_boom_kit import datums
 from loom_cog.parts.z_head_carriage import Head
+
+from .manufacture import cut_list
+
+
+def _setting_out(job: Build) -> str:
+    if job.assembly is None:
+        return ""
+    cfg = job.cfg
+    cx, cy = cfg.frame.machine.work_area_mm.center
+    limits = job.assembly.travel_mm
+    gap = min(g for k, g in limits.items() if k.endswith("release margin"))
+    rows = [
+        "## 6　型材放样与关键净空",
+        "",
+        f"采用机控方向，Y 向前。各坐标为型材中心线两端，以台面为零高。活动梁按笔轴停在 ({cx:g}, {-cy:g}) 的姿态列出。侧梁编号 0 在左，1 在右。相同长度的构件请先标号再装配。",
+        "",
+        "| 标号 | 长度 | 起点 (X, Y, Z) | 终点 (X, Y, Z) |",
+        "|---|---:|---|---|",
+    ]
+    for beam in cut_list(job):
+        x, y, z = beam.start
+        ex, ey, ez = [
+            v + (beam.length if axis == beam.axis else 0)
+            for v, axis in zip(beam.start, "XYZ", strict=True)
+        ]
+        rows.append(
+            f"| {beam.name} | {beam.length:g} | {x:g}, {-y:g}, {z:g} | {ex:g}, {-ey:g}, {ez:g} |"
+        )
+    rows.extend(
+        [
+            "",
+            "以下是标称几何余量。加载后须在实机上复核。",
+            "",
+            f"- 电控箱底到桌面 {limits['controller to bench']:.2f}。四只脚座均需接触桌面。",
+            f"- 滑块全开与邻槽的保守余量至少 {gap:.2f}。两槽相邻试装，松夹时先松螺钉再移动。",
+            f"- X 滑块到导轨末端最小余量 {limits['X guide end margin']:.2f}，Y 滑块为 {min(limits['Y guide 0 end margin'], limits['Y guide 1 end margin']):.2f}。限位、止动件和减速距离另行实测。",
+            f"- 背板到两端座至少 {min(limits['plate to bridge 0'], limits['plate to bridge 1']):.2f}，X 梁到后立柱仅 {limits['beam to mast']:.2f}。装角码、压条、线束后再次手推全程检查。",
+        ]
+    )
+    return "\n".join(rows) + "\n\n"
 
 
 def guide(job: Build) -> str:
@@ -14,6 +55,8 @@ def guide(job: Build) -> str:
     m = cfg.frame.machine
     z = m.levels_z_mm
     levels = drive_levels(cfg)
+    stack = cots.IdlerStack(cfg)
+    idler = c.gt2_idler_pulley
     h = Head(cfg, job.process)
     _, _, stage = datums(cfg)
     cam = c.sentry_camera_4k
@@ -38,6 +81,8 @@ def guide(job: Build) -> str:
 
 ## 2　机架与风扇
 
+将四只配套脚座装在立柱底面，含防滑垫的受载总高按 {c.frame_foot.installed_height_mm:g} 计。先按实际连接方式核对型材端面。未装脚座时，箱体会低于柱底。
+
 1. 柱心 X 为 {m.rails_mm.left:g}/{m.rails_mm.right:g}，机控 Y 为 {m.rails_mm.back:g}/{m.rails_mm.front:g}。按下料表预埋 T 母，角码连接下、中、上三层，梁中心高依次为 {z.lower_rail_center_z - z.deck_top_z:g}、{z.mid_rail_center_z - z.deck_top_z:g}、{z.upper_gantry_rail_z - z.deck_top_z:g}。校对两条对角线和四脚共面，再交叉紧固。
 2. 六台风扇中心按 {"、".join(f"({x:g}, {-y:g})" for x, y in fans(cfg))} 排列。每排在中心前后各 {c.cooling_fan_120.hole_pitch_mm / 2:g} 处装横梁。每台用两根 fan_mount，先锁每根内侧两颗 M5。将硅胶环贴入端部凹位，风扇向上送风，用四颗 M4 穿过风扇和支座锁入梁槽。转动叶轮检查净空。
 3. 中层横档接两根纵托梁。六处垫 3 mm 硬隔套再装底板，先留出夹具下方螺母的扳手空间。对照第 3 节提前穿好线、试装夹具，最后用六颗 M5 均匀锁板。加载后复测板中央挠度。
@@ -52,6 +97,7 @@ def guide(job: Build) -> str:
 
 1. 在侧梁装两根 {c.y_bridge.guide_length_mm:g} 长 Y 导轨和滑块，配高 {c.y_bridge.height_mm:g} 的横梁端座。X 梁及前侧 X 导轨长度 {cross_beam(cfg, h.beam_y).length:g}，梁中心高 {guide_height(cfg):g}，比笔轴向后 {h.beam_y:g}。手推全程复核平行度、端座导轮及后立柱净空。
 2. 后驱动座和前张紧座均从侧梁外面安装，先在每对 M5 与侧梁间垫 {c.y_bridge.spacer_mm:g} 隔套，再装电机。左后座与两前座选距台肩 {levels[0]:g} 的一排，右后座用 {levels[1]:g} 一排。皮带中心相对 X 梁为 ±{m.motion.belt_half_pitch_mm:g}。前端双层惰轮在槽中先居中，为张紧留余量。
+   M5 × {idler.axle_length_mm:g} 轴由下穿过角座，往上依次装 {idler.washer_thickness_mm:g} 平垫、{stack.base:g} 隔套、下惰轮、{stack.between:g} 隔套、上惰轮、{idler.top_shim_mm:g} 内圈垫和锁母。按实测轴承内圈高度选隔套和薄垫片。左右两组对准同一层的带中心，检查紧固后两轮均能独立旋转。
 3. z_carriage_plate 以四颗 M3 对上 MGN12H。两根金属齿形压条接 GT2，按所购 CoreXY 端组绕带图分层穿带。确认齿面、包角和导轮共面，交替张紧再锁轴。检查对角移动无蹭带和偏斜。
 4. 将电磁铁装入 solenoid_mount，再把座对锁在背板下端。经中央窗口调背孔高度。断电先手动核对全行程。模型笔尖回位高 {guide_height(cfg) + h.screen_z + c.solenoid_actuator.stroke_mm:.2f}，落下高 {guide_height(cfg) + h.screen_z:.2f}，实机从抬高端逐步试触，验证回位和软头变形。
 5. 手眼板经绝缘隔柱装在 hand_cam_bracket 下方，镜头朝下。先接线再将支架装在背板前面。线束穿 umbilical_anchor 双孔并留服务弯。光心相对笔轴向前 {-h.light[1]:.2f}，台面上方 {m.motion.hand_height_above_deck_mm:g}。用目标点标定偏移，笔尖位于保护视锥外，不能沿用视频像素标定。
@@ -63,6 +109,6 @@ def guide(job: Build) -> str:
 3. 把 M4 母先放入侧挂板背面，沉孔向外。两板跨右侧中、下梁，中心机控 Y 为 {m.motion.controller_y_mm:g}，间距 {c.control_box.mounting_hole_pitch_x_mm:g}。从箱内上螺钉，预留接口插拔区域。下梁两侧分别装三只 cable_clip_2020，防转键入槽并穿扎带，按实物线径选束径。
 4. 先空载手推、复测最近间距，再验证限位、急停和低速运动。依次做单槽点触、全槽复定位、开关风扇的图像对比和满载温升试验。未通过前暂停批量复制。
 
-## 验证边界
+{_setting_out(job)}## 验证边界
 
 计算检查覆盖标称实体、关键承力截面、孔位、指定禁区和刚体扫掠包络。转向轮组按外包络核对，未模拟带的柔性、螺纹啮合、线束动态、挠度、疲劳、振动、温升或电气性能。须匹配实际端座接口、带路和电控硬件。"""

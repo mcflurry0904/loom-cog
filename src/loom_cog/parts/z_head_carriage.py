@@ -213,7 +213,13 @@ def _hand(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
         # A small overlap into the flange anchors the rounded gusset.
         stock = join(stock, at(rib, x + t / 2, root, base + t))
         d.add("backplate", (sign * 12, root + t / 2, -31), "Y", "m3", t)
-    for dx, dy in pattern(cam.mounting_hole_pitch_mm, cam.mounting_hole_pitch_mm):
+    spacers = {}
+    height = cfg.frame.machine.motion.camera_spacer_mm
+    spacer = cots.sleeve(
+        cam.spacer_outer_mm, cfg.cots.fasteners[cam.mounting_thread].clearance_hole_mm, height
+    )
+    for i, (dx, dy) in enumerate(pattern(cam.mounting_hole_pitch_mm, cam.mounting_hole_pitch_mm)):
+        spacers[f"spacer_{i}"] = at(spacer, dx, y + dy, base - height)
         d.add(
             "hand UVC",
             (dx, y + dy, base + t / 2),
@@ -236,8 +242,9 @@ def _hand(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
             f"Optical centre (0, {y:.2f}, {z:.2f})",
             f"Clear half-angle {cam.fov_half_angle_deg:g} deg",
         ),
-        {"M3x14 + 平垫 + 防松螺母": 2, "M3x16 + 4 mm 尼龙隔柱 + 绝缘垫 + 螺母": 4},
+        {"M3x14 + 平垫 + 防松螺母": 2, f"M3x16 + {height:g} mm 尼龙隔柱 + 绝缘垫 + 螺母": 4},
         zones,
+        spacers,
     )
 
 

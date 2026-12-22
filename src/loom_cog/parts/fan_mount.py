@@ -24,6 +24,7 @@ def fan_mount(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
     base = f.lug_mm + p.structural_wall_mm
     pitch = fan.hole_pitch_mm / 2
     posts = []
+    rings = {}
     bores = []
     holes = []
     walls = [Wall("centre bridge", (0, depth / 2 - f.lug_mm / 2, base / 2), "Z")]
@@ -31,7 +32,12 @@ def fan_mount(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
         x = sign * pitch
         post = at(plate(width, depth, top, f.fillet_mm), x)
         posts.append(post)
-        socket = at(cylinder(3 * f.lug_mm, pad.recess), x, z=top - pad.recess)
+        socket = at(cylinder(pad.fan_ring_outer_mm, pad.recess), x, z=top - pad.recess)
+        rings[f"ring_{sign}"] = at(
+            cots.sleeve(pad.fan_ring_outer_mm, pad.fan_ring_inner_mm, pad.thickness_mm),
+            x,
+            z=top - pad.recess,
+        )
         bores.extend([socket, at(tool.bore("m4", top), x)])
         holes.append(
             Hole(f"fan {sign}", (x, 0, top / 2), "Z", c.fasteners["m4"].nominal_diameter_mm, top)
@@ -59,7 +65,11 @@ def fan_mount(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
             "2 x M4 through rubber seats   /   2 x M5 adjustable",
             f"Rail to fan {height:g}   /   pad pocket depth {pad.recess:g}",
         ),
-        {"M4x45 + 2020 M4 T 母": 2, "M5x10 + 2020 M5 T 母": 2, "1 mm 硅胶环 Ø12 / Ø4.5": 2},
+        {
+            "M4x45 + 2020 M4 T 母": 2,
+            "M5x10 + 2020 M5 T 母": 2,
+            f"{pad.thickness_mm:g} mm 硅胶环 Ø{pad.fan_ring_outer_mm:g} / Ø{pad.fan_ring_inner_mm:g}": 2,
+        },
         {
             "fan": at(cots.fan_120(c), y=pitch, z=height),
             "rail": at(
@@ -69,4 +79,5 @@ def fan_mount(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
                 -beam.height_mm / 2,
             ),
         },
+        rings,
     )
