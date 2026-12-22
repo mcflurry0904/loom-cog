@@ -55,7 +55,7 @@ def slot(width: float, travel: float, depth: float, angle: float = 0) -> b.Solid
     if min(width, depth, travel) <= 0:
         raise ValueError("invalid slot dimensions")
     face = b.SlotOverall(width + travel, width, rotation=angle).faces()[0]
-    return b.Solid.extrude(face, (0, 0, depth))
+    return b.Solid.extrude(face, (0, 0, depth)).clean()
 
 
 def pattern(dx: float, dy: float) -> list[XY]:

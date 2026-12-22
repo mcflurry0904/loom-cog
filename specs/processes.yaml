@@ -100,3 +100,4 @@ features:
   lug_mm: 4.0
   pad_lift_mm: 4.0
   countersink_angle_deg: 90.0
+  clamp_travel_mm: 4.0

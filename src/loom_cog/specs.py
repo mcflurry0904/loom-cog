@@ -79,6 +79,7 @@ class Features(Spec):
     fillet_mm: Length = Field(ge=1.5)
     clamp_floor_mm: Length = Field(ge=2.5)
     lug_mm: Length = Field(ge=3)
+    clamp_travel_mm: Length = Field(ge=4)
     pad_lift_mm: Length
     countersink_angle_deg: float = Field(gt=0, lt=180)
 
