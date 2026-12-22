@@ -79,6 +79,11 @@ class Features(Spec):
     fillet_mm: Length = Field(ge=1.5)
     clamp_floor_mm: Length = Field(ge=2.5)
     lug_mm: Length = Field(ge=3)
+    faceplate_mm: Length
+    heavy_plate_mm: Length
+    tie_width_mm: Length
+    tie_length_mm: Length
+    tensioner_travel_mm: Length = Field(ge=4)
     clamp_travel_mm: Length = Field(ge=4)
     pad_lift_mm: Length
     countersink_angle_deg: float = Field(gt=0, lt=180)
@@ -132,6 +137,14 @@ class Motor(Component):
     shaft_diameter_mm: Length
     shaft_length_mm: Length
     thread_size: Screw
+
+
+class BeltClamp(Component):
+    pitch_mm: Length
+    width_mm: Length
+    height_mm: Length
+    thickness_mm: Length
+    mounting_pitch_mm: Length
 
 
 class Idler(Component):
@@ -204,6 +217,7 @@ class Cots(Spec):
     linear_rail_mgn12h: Rail
     stepper_nema17: Motor
     gt2_idler_pulley: Idler
+    gt2_clamp: BeltClamp
     solenoid_actuator: Solenoid
     hand_camera_uvc: Hand
     sentry_camera_4k: Sentry
@@ -341,7 +355,19 @@ class Levels(Spec):
     sentry_boom_reach_y_mm: Length
 
 
+class Motion(Spec):
+    belt_half_pitch_mm: Length
+    hand_height_above_deck_mm: Length
+    camera_spacer_mm: Length
+    motor_spindle_x_mm: Length
+    pulley_height_mm: Length
+    rear_station_from_post_mm: Length
+    front_station_from_post_mm: Length
+    controller_y_mm: Length
+
+
 class Machine(Spec):
+    motion: Motion
     name: Name
     work_area_mm: WorkArea
     rails_mm: Rails

@@ -147,3 +147,13 @@ control_box:
   height_mm: 110.0
   mounting_hole_pitch_x_mm: 120.0
   mounting_hole_pitch_z_mm: 80.0
+
+gt2_clamp:
+  name: "GT2 金属齿形压条（配 M3）"
+  verified: false
+  source: nominal_gt2_clamp
+  pitch_mm: 2.0
+  width_mm: 46.0
+  height_mm: 10.0
+  thickness_mm: 6.0
+  mounting_pitch_mm: 34.0
