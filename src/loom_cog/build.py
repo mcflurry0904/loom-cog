@@ -1,0 +1,60 @@
+"""One checked build record is consumed by the two independent exporters."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .assemblies import AssemblyReport, verify_machine
+from .assemblies.layout import Layout, layout
+from .checks import Inspection, inspect
+from .model import PartArtifact
+from .parts import catalogue
+from .specs import Specs
+
+
+@dataclass
+class Build:
+    cfg: Specs
+    process: str
+    parts: dict[str, PartArtifact]
+    placements: Layout
+    reports: dict[str, Inspection]
+    assembly: AssemblyReport | None
+
+    def count(self, key: str) -> int:
+        return len(self.placements[key]) if self.parts[key].anchor else 1
+
+    @property
+    def price(self) -> float:
+        return round(sum(self.count(k) * r.unit_price_cny for k, r in self.reports.items()), 2)
+
+    @property
+    def mass(self) -> float:
+        return sum(self.count(k) * r.mass_g for k, r in self.reports.items())
+
+
+def check(cfg: Specs, process: str, part: str | None = None) -> Build:
+    parts = catalogue(cfg, process, part)
+    reports = {k: inspect(p, cfg) for k, p in parts.items()}
+    placements = layout(cfg)
+    assembly = verify_machine(cfg, parts, placements, process) if part is None else None
+    return Build(cfg, process, parts, placements, reports, assembly)
+
+
+def publish(job: Build, output: Path, twin: bool) -> None:
+    from .exporters.manufacture import manufacture
+    from .exporters.twin import export_twin
+
+    output.mkdir(parents=True, exist_ok=True)
+    # All writes and round trips complete in an isolated staging area. In
+    # particular a failed GLB cannot publish an unchecked manufacturing set.
+    with TemporaryDirectory(dir=output, prefix=".loom-") as temp:
+        stage = Path(temp)
+        manufacture(stage / "manufacture", job)
+        if twin:
+            export_twin(stage / "twin", job.cfg, job.parts, job.process, job.placements)
+        for src in sorted(stage.rglob("*"), key=lambda p: p.name == "manifest.json"):
+            if src.is_file():
+                dest = output / src.relative_to(stage)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                src.replace(dest)

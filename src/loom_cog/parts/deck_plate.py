@@ -135,6 +135,6 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
             "32 x M4 slots   /   6 x M5 rail slots   /   8 x USB-C",
             f"Sheet {t:g}   /   cut DXF at 1:1",
         ),
-        {"M5x8 + 平垫 + 2020 M5 T 母": 6},
+        {"M5x10 + 平垫 + 2020 M5 T 母": 6},
         keepouts,
     )

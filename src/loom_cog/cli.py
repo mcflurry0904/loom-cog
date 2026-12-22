@@ -2,10 +2,14 @@
 
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .build import Build
 
 import typer
 
-from .specs import SPECS, Specs, load_specs
+from .specs import DEFAULT_PRINT, SPECS, Specs, load_specs
 from .video_ref import REFERENCE, extract_frames
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
@@ -44,7 +48,7 @@ def inspect_video(video: Path = REFERENCE) -> None:
 
 
 @app.command()
-def coupon(process: str = "taobao_mjf_pa12", output: Path = Path("dist")) -> None:
+def coupon(process: str = DEFAULT_PRINT, output: Path = Path("dist")) -> None:
     """Compile the first-order calibration piece."""
     from .checks import inspect
     from .exporters.single import write_part
@@ -57,3 +61,57 @@ def coupon(process: str = "taobao_mjf_pa12", output: Path = Path("dist")) -> Non
     report = inspect(part, cfg)
     path = write_part(output / "manufacture", part, report, cfg)
     typer.echo(f"{path}  {report.mass_g:.2f} g  CNY {report.unit_price_cny:.2f}")
+
+
+def _checked(part: str | None, all_parts: bool, process: str) -> "Build":
+    from .build import check as inspect_build
+
+    if (part is not None) == all_parts:
+        raise typer.BadParameter("请指定 --part ID 或 --all，二选一")
+    cfg = read_specs()
+    try:
+        job = inspect_build(cfg, process, part)
+    except ValueError as exc:
+        typer.echo(f"检验未通过，停止导出。{exc}", err=True)
+        raise typer.Exit(1) from exc
+    for key, report in job.reports.items():
+        dims = " x ".join(f"{v:.2f}" for v in report.bbox_size_mm)
+        peak = max(report.intersections_mm3.values(), default=0.0)
+        typer.echo(
+            f"{key:24} {dims} mm   {report.mass_g:.2f} g   CNY {report.unit_price_cny:.2f}   "
+            f"max overlap {peak:.6g} mm3   DFM OK"
+        )
+    if job.assembly:
+        typer.echo(
+            f"整机通过，{len(job.assembly.seats_mm)} 处接触，"
+            f"{len(job.assembly.booleans_mm3)} 次装配求交"
+        )
+    typer.echo(f"定制小计 CNY {job.price:.2f}")
+    return job
+
+
+@app.command()
+def check(
+    part: str | None = None,
+    all_parts: bool = typer.Option(False, "--all"),
+    process: str = DEFAULT_PRINT,
+) -> None:
+    """Inspect a part, kit or the complete installation."""
+    _checked(part, all_parts, process)
+
+
+@app.command()
+def build(
+    part: str | None = None,
+    all_parts: bool = typer.Option(False, "--all"),
+    process: str = DEFAULT_PRINT,
+    export_twin: bool = False,
+    output: Path | None = None,
+) -> None:
+    """Generate manufacturing assets and optionally the Three.js package."""
+    from .build import publish
+
+    job = _checked(part, all_parts, process)
+    root = output or (Path("dist/selected") / part if part else Path("dist"))
+    publish(job, root, export_twin)
+    typer.echo(f"已生成 {root}")

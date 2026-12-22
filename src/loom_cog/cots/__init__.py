@@ -106,6 +106,13 @@ def fov(cam: Camera, distance: float) -> b.Solid:
     return at(b.Solid.make_cone(radius, 0, distance), z=-distance)
 
 
+def sentry_field(cam: Sentry, distance: float) -> b.Solid:
+    """Rectilinear 16:9 sensor with the specified horizontal half field of view."""
+    width = 2 * distance * tan(radians(cam.fov_half_angle_deg))
+    image = b.Face.make_rect(width, width / cam.sensor_aspect, b.Plane((0, 0, -distance)))
+    return b.Solid.make_loft([image.outer_wire(), b.Vertex(0, 0, 0)], ruled=True)
+
+
 def fan_120(c: Cots) -> b.Solid:
     fan = c.cooling_fan_120
     stock = plate(fan.width_mm, fan.depth_mm, fan.thickness_mm)

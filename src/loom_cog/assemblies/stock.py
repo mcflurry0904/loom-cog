@@ -1,0 +1,143 @@
+"""Stationary stock and cut lengths in the deck frame (millimetres)."""
+
+from dataclasses import dataclass
+from typing import Literal
+
+import build123d as b
+
+from loom_cog import cots
+from loom_cog.parts.deck_plate import supports
+from loom_cog.parts.gantry_and_enclosure_kit import box_thickness, drive_levels
+from loom_cog.parts.sentry_boom_kit import datums, optics
+from loom_cog.primitives import Point, at, cut, cylinder, plate
+from loom_cog.specs import Specs
+
+from .layout import Layout, fans, guide_height
+
+
+@dataclass(frozen=True)
+class Beam:
+    name: str
+    axis: Literal["X", "Y", "Z"]
+    start: Point
+    length: float
+
+    def shape(self, cfg: Specs) -> b.Solid:
+        stock = cots.extrusion_2020(cfg.cots, self.length)
+        if self.axis == "X":
+            stock = stock.rotate(b.Axis.Y, 90)
+        if self.axis == "Y":
+            stock = stock.rotate(b.Axis.X, -90)
+        return at(stock, *self.start)
+
+
+def beams(cfg: Specs) -> list[Beam]:
+    m = cfg.frame.machine
+    r = m.rails_mm
+    levels = m.levels_z_mm
+    h = cfg.cots.extrusion_2020.width_mm / 2
+    low = levels.lower_rail_center_z - levels.deck_top_z
+    mid = levels.mid_rail_center_z - levels.deck_top_z
+    top = levels.upper_gantry_rail_z - levels.deck_top_z
+    left = r.left + h
+    width = r.right - r.left - 2 * h
+    back, front = -r.back, -r.front
+    length = back - front - 2 * h
+    rails = []
+    for i, x in enumerate((r.left, r.right)):
+        for j, y in enumerate((back, front)):
+            rails.append(Beam(f"post_{i}_{j}", "Z", (x, y, low - h), top - low))
+        rails.extend(
+            [
+                Beam(f"lower_{i}", "Y", (x, front + h, low), length),
+                Beam(f"middle_{i}", "Y", (x, front + h, mid), length),
+                Beam(f"upper_{i}", "Y", (x, front - h, top), length + 4 * h),
+            ]
+        )
+    for i, y in enumerate((front, back)):
+        rails.append(Beam(f"bottom_{i}", "X", (left, y, low), width))
+    pad_points = supports(cfg)
+    start = min(y for x, y in pad_points) - 1.6 * h
+    end = max(y for x, y in pad_points) + 1.6 * h
+    # Six 3 mm hard spacers bridge the gap from the side ledges to the sheet.
+    for i, y in enumerate((start, end)):
+        rails.append(Beam(f"cross_{i}", "X", (left, y, mid), width))
+    for i, x in enumerate(sorted({x for x, y in pad_points})):
+        rails.append(Beam(f"ledge_{i}", "Y", (x, start + h, mid), end - start - 2 * h))
+    pitch = cfg.cots.cooling_fan_120.hole_pitch_mm
+    for i, y in enumerate(sorted({y + dy for x, y in fans(cfg) for dy in (-pitch / 2, pitch / 2)})):
+        rails.append(Beam(f"fan_rail_{i}", "X", (left, y, low), width))
+    foot, corner, stage = datums(cfg)
+    rails.extend(
+        [
+            Beam("rear", "X", (left, back, top), width),
+            Beam("mast", "Z", (foot[0], back, top + h), corner[2] - top - 2 * h),
+            Beam("boom", "Y", (foot[0], stage[1] - 40, corner[2]), back + h - stage[1] + 40),
+        ]
+    )
+    return rails
+
+
+def cross_beam(cfg: Specs, offset: float) -> Beam:
+    r = cfg.frame.machine.rails_mm
+    width = cfg.cots.extrusion_2020.width_mm
+    return Beam(
+        "X beam", "X", (r.left + width / 2, offset, guide_height(cfg)), r.right - r.left - width
+    )
+
+
+def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
+    m = cfg.frame.machine
+    c = cfg.cots
+    z = m.levels_z_mm
+    solids = {beam.name: beam.shape(cfg) for beam in beams(cfg)}
+    solids["sentry"] = optics(cfg)["sentry"]
+    h = c.extrusion_2020.width_mm / 2
+    top = z.mid_rail_center_z + h - z.deck_top_z
+    depth = -top - cfg.frame.deck_plate.thickness_mm
+    spacer = cut(cylinder(12, depth), cylinder(c.fasteners["m5"].clearance_hole_mm, depth))
+    for i, (x, y) in enumerate(supports(cfg)):
+        solids[f"spacer_{i}"] = at(spacer, x, y, top)
+    for i, (x, y) in enumerate(fans(cfg)):
+        solids[f"fan_{i}"] = at(
+            cots.fan_120(c), x, y, z.fan_top_z - c.cooling_fan_120.thickness_mm - z.deck_top_z
+        )
+    for i, mount in enumerate(layout["nema17_corner_mount"]):
+        solids[f"motor_{i}"] = mount.apply(at(cots.nema17(c), m.motion.motor_spindle_x_mm))
+    low, high = drive_levels(cfg)
+    for i, mount in enumerate(layout["idler_corner_mount"]):
+        for j, dz in enumerate((0, high - low)):
+            solids[f"idler_{i}_{j}"] = mount.apply(
+                at(
+                    cots.idler(c),
+                    m.motion.motor_spindle_x_mm,
+                    z=dz + m.motion.pulley_height_mm - c.gt2_idler_pulley.total_height_mm / 2,
+                )
+            )
+    rail = c.linear_rail_mgn12h
+    bridge = c.y_bridge
+    upper = z.upper_gantry_rail_z - z.deck_top_z
+    support = cut(
+        cylinder(bridge.spacer_diameter_mm, bridge.spacer_mm),
+        cylinder(c.fasteners["m5"].clearance_hole_mm, bridge.spacer_mm),
+    ).rotate(b.Axis.Y, 90)
+    for i, x in enumerate((m.rails_mm.left, m.rails_mm.right)):
+        solids[f"Y guide {i}"] = at(
+            plate(rail.rail_width_mm, bridge.guide_length_mm, rail.rail_height_mm),
+            x,
+            -(m.rails_mm.front + m.rails_mm.back) / 2,
+            upper + h,
+        )
+        for key in ("nema17_corner_mount", "idler_corner_mount"):
+            saddle = layout[key][i]
+            for j, dy in enumerate((-20, 20)):
+                solids[f"{saddle.name}_pillar_{j}"] = saddle.apply(
+                    at(support, -bridge.spacer_mm, dy, upper - saddle.offset[2])
+                )
+    solids["controller"] = at(
+        cots.control_box(c),
+        m.rails_mm.right + h + box_thickness(cfg),
+        -m.motion.controller_y_mm,
+        (z.lower_rail_center_z + z.mid_rail_center_z) / 2 - z.deck_top_z,
+    )
+    return solids

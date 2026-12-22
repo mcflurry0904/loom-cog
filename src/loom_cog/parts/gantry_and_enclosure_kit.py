@@ -45,7 +45,7 @@ def _drive(cfg: Specs, process: str, motor: bool) -> PartArtifact:
         beam = cots.extrusion_2020(c, span).rotate(b.Axis.X, -90)
         zones[f"rail {level:g}"] = at(beam, -c.extrusion_2020.width_mm / 2, -span / 2, -level)
     d.bores.append(slab(23, drop - 4 * t, t, (t / 2, 0, -drop / 2), 2 * f.fillet_mm, "X"))
-    hardware = {"M5x10 + 2020 M5 T 母": 2}
+    hardware = {"M5x16 + 2020 M5 T 母": 2, "6 mm 铝隔套 Ø12 / Ø5.3": 2}
     walls = [Wall("flange", (t / 2, 18, -15), "X"), Wall("shelf", (x + 25, 0, t / 2), "Z")]
     if motor:
         m = c.stepper_nema17

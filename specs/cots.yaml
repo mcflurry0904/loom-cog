@@ -118,7 +118,8 @@ sentry_camera_4k:
   mounting_thread: "m3"
   lens_diameter_mm: 20.0
   lens_protrusion_mm: 24.0
-  fov_half_angle_deg: 42.0
+  fov_half_angle_deg: 42.0  # 水平半视角，4K 16:9；须实拍核对
+  sensor_aspect: 1.7777777777777777
 
 cooling_fan_120:
   name: "12025 静音散热风扇 (120x120x25mm)"
@@ -157,3 +158,16 @@ gt2_clamp:
   height_mm: 10.0
   thickness_mm: 6.0
   mounting_pitch_mm: 34.0
+
+y_bridge:
+  name: "CoreXY 横梁端座 / Y 滑块转接总成（含导向轮）"
+  verified: false
+  source: nominal_y_end_adapter
+  verify_before_order: true
+  guide_length_mm: 530.0
+  width_mm: 32.0
+  depth_mm: 45.0
+  height_mm: 42.0
+  inboard_mm: 3.0
+  spacer_mm: 6.0
+  spacer_diameter_mm: 12.0

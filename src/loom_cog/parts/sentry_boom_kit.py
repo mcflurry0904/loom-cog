@@ -32,23 +32,7 @@ def optics(cfg: Specs) -> dict[str, b.Solid]:
     height = base - cam.body_height_mm - cam.lens_protrusion_mm
     return {
         "sentry": at(cots.camera(cam), x, y, height),
-        "sentry_fov": at(cots.fov(cam, height), x, y, height),
-    }
-
-
-def boom_stock(cfg: Specs) -> dict[str, b.Solid]:
-    """Coordinates relative to the work surface, used by both the kit and the machine."""
-    base, corner, stage = datums(cfg)
-    x, y, z = base
-    c = cfg.cots
-    half = c.extrusion_2020.width_mm / 2
-    span = cfg.frame.machine.frame_outer_mm.width_x - 4 * half
-    length = corner[2] - z - 2 * half
-    reach = y - stage[1] + half + 40
-    return {
-        "rear": at(cots.extrusion_2020(c, span).rotate(b.Axis.Y, 90), x - span / 2, y, z),
-        "mast": at(cots.extrusion_2020(c, length), x, y, z + half),
-        "boom": at(cots.extrusion_2020(c, reach).rotate(b.Axis.X, 90), x, y + half, corner[2]),
+        "sentry_fov": at(cots.sentry_field(cam, height), x, y, height),
     }
 
 

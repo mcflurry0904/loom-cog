@@ -1,0 +1,68 @@
+"""Assembly instructions use the same datums as the geometric gates."""
+
+from loom_cog.assemblies.layout import fans, guide_height
+from loom_cog.assemblies.stock import cross_beam
+from loom_cog.build import Build
+from loom_cog.parts.gantry_and_enclosure_kit import drive_levels
+from loom_cog.parts.sentry_boom_kit import datums
+from loom_cog.parts.z_head_carriage import Head
+
+
+def guide(job: Build) -> str:
+    cfg = job.cfg
+    f, c = cfg.features, cfg.cots
+    m = cfg.frame.machine
+    z = m.levels_z_mm
+    levels = drive_levels(cfg)
+    h = Head(cfg, job.process)
+    _, _, stage = datums(cfg)
+    cam = c.sentry_camera_4k
+    slots = "、".join(
+        f"{s.slot_id[-2:]} ({s.center_x_mm:g}, {s.center_y_mm:g})"
+        for s in cfg.frame.phone_slots.layout
+    )
+    partial = (
+        ""
+        if job.assembly
+        else "**选件包仅校验列出的单件。下文为整机安装参考，整机干涉需另跑全量构建。**\n\n"
+    )
+    return f"""# Loom Cog · 打样装配手册
+
+{partial}所有长度以 mm 计。机控坐标从工作区左后角起算，X 向右、Y 向前。下文高度均相对台面。assembly.json 中的 CAD 坐标 Y 向后，符号与机控 Y 相反。四视图供检查，尺寸以 STEP 和 DXF 为准。
+
+## 1　试片与开工条件
+
+1. 仅加工与批量同工艺的 fit_test_coupon。螺母槽朝上、腰孔在前、防转键在右下。左至右试 M3、M4、M5，后至前依次为紧孔、带六角槽的补偿孔、宽松孔和腰孔。
+2. 用实际螺钉试插、装螺母并检查防转键入槽。按 MASTER_BOM.md 完成卡尺复核并回填规格。复验后再下单。将螺钉长度与有效牙深、垫片及 T 母叠厚逐一比对，避免顶底。
+3. 对照各件 inspection.png 检查方向，去毛刺、清理孔内残粉，抽检板厚和平整度。请先断电装配，电控箱使用成套外购件。
+
+## 2　机架与风扇
+
+1. 柱心 X 为 {m.rails_mm.left:g}/{m.rails_mm.right:g}，机控 Y 为 {m.rails_mm.back:g}/{m.rails_mm.front:g}。按下料表预埋 T 母，角码连接下、中、上三层，梁中心高依次为 {z.lower_rail_center_z - z.deck_top_z:g}、{z.mid_rail_center_z - z.deck_top_z:g}、{z.upper_gantry_rail_z - z.deck_top_z:g}。校对两条对角线和四脚共面，再交叉紧固。
+2. 六台风扇中心按 {"、".join(f"({x:g}, {-y:g})" for x, y in fans(cfg))} 排列。每排在中心前后各 {c.cooling_fan_120.hole_pitch_mm / 2:g} 处装横梁。每台用两根 fan_mount，先锁每根内侧两颗 M5。将硅胶环贴入端部凹位，风扇向上送风，用四颗 M4 穿过风扇和支座锁入梁槽。转动叶轮检查净空。
+3. 中层横档接两根纵托梁。六处垫 3 mm 硬隔套再装底板，先留出夹具下方螺母的扳手空间。对照第 3 节提前穿好线、试装夹具，最后用六颗 M5 均匀锁板。加载后复测板中央挠度。
+
+## 3　手机与走线
+
+1. 槽位为 {slots}。固定件在左后，滑块在右前。两边各两颗 M4 从上穿过安装耳和底板，板下用平垫及防松母。先定位固定侧，滑块留松。
+2. 每件两处底托、两处侧挡、一处端挡均裁贴 {c.silicone_pad.thickness_mm:g} 厚硅胶。手机背面标高 {f.pad_lift_mm:g}。先单槽实插向背面转折的 USB-C 弯头，再放入手机。每根线下穿并固定在静止梁，避开风扇和运动件。
+3. 贴靠左后基准，调右前压块。确认四点均接触、镜头不承重、侧键可自由回弹、屏幕无压迫，再逐步锁紧。逐台记录玻璃面高度。
+
+## 4　CoreXY 与执行头
+
+1. 在侧梁装两根 {c.y_bridge.guide_length_mm:g} 长 Y 导轨和滑块，配高 {c.y_bridge.height_mm:g} 的横梁端座。X 梁及前侧 X 导轨长度 {cross_beam(cfg, h.beam_y).length:g}，梁中心高 {guide_height(cfg):g}，比笔轴向后 {h.beam_y:g}。手推全程复核平行度、端座导轮及后立柱净空。
+2. 后驱动座和前张紧座均从侧梁外面安装，先在每对 M5 与侧梁间垫 {c.y_bridge.spacer_mm:g} 隔套，再装电机。左后座与两前座选距台肩 {levels[0]:g} 的一排，右后座用 {levels[1]:g} 一排。皮带中心相对 X 梁为 ±{m.motion.belt_half_pitch_mm:g}。前端双层惰轮在槽中先居中，为张紧留余量。
+3. z_carriage_plate 以四颗 M3 对上 MGN12H。两根金属齿形压条接 GT2，按所购 CoreXY 端组绕带图分层穿带。确认齿面、包角和导轮共面，交替张紧再锁轴。检查对角移动无蹭带和偏斜。
+4. 将电磁铁装入 solenoid_mount，再把座对锁在背板下端。经中央窗口调背孔高度。断电先手动核对全行程。模型笔尖回位高 {guide_height(cfg) + h.screen_z + c.solenoid_actuator.stroke_mm:.2f}，落下高 {guide_height(cfg) + h.screen_z:.2f}，实机从抬高端逐步试触，验证回位和软头变形。
+5. 手眼板经绝缘隔柱装在 hand_cam_bracket 下方，镜头朝下。先接线再将支架装在背板前面。线束穿 umbilical_anchor 双孔并留服务弯。光心相对笔轴向前 {-h.light[1]:.2f}，台面上方 {m.motion.hand_height_above_deck_mm:g}。用目标点标定偏移，笔尖位于保护视锥外，不能沿用视频像素标定。
+
+## 5　高空相机、电控与验机
+
+1. 后梁中心装立柱，用 mast_base_gusset 在背面横跨后梁和立柱。顶梁伸向台心，两侧各一片 boom_corner_brace，先找正再对称锁紧。
+2. 先把 sentry_cam_mount 的两处 M5 锁入梁底，再装相机并用正交槽微调。光心高 {stage[2] - cam.body_height_mm - cam.lens_protrusion_mm:g}。用八槽角点实拍检验覆盖与振动，必要时停车拍照，移动横梁本身会穿过全景画面。
+3. 把 M4 母先放入侧挂板背面，沉孔向外。两板跨右侧中、下梁，中心机控 Y 为 {m.motion.controller_y_mm:g}，间距 {c.control_box.mounting_hole_pitch_x_mm:g}。从箱内上螺钉，预留接口插拔区域。下梁两侧分别装三只 cable_clip_2020，防转键入槽并穿扎带，按实物线径选束径。
+4. 先空载手推、复测最近间距，再验证限位、急停和低速运动。依次做单槽点触、全槽复定位、开关风扇的图像对比和满载温升试验。未通过前暂停批量复制。
+
+## 验证边界
+
+计算检查覆盖标称实体、关键承力截面、孔位、指定禁区和刚体扫掠包络。转向轮组按外包络核对，未模拟带的柔性、螺纹啮合、线束动态、挠度、疲劳、振动、温升或电气性能。须匹配实际端座接口、带路和电控硬件。"""

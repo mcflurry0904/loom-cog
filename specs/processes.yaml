@@ -101,7 +101,7 @@ features:
   pad_lift_mm: 4.0
   countersink_angle_deg: 90.0
   clamp_travel_mm: 4.0
-  faceplate_mm: 4.5
+  faceplate_mm: 4.0
   heavy_plate_mm: 6.0
   tie_width_mm: 3.2
   tie_length_mm: 8.0

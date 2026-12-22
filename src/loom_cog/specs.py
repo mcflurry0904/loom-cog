@@ -181,6 +181,7 @@ class Hand(Camera):
 
 
 class Sentry(Camera):
+    sensor_aspect: Length = Field(ge=1)
     body_width_mm: Length
     body_depth_mm: Length
     body_height_mm: Length
@@ -211,7 +212,18 @@ class Enclosure(Component):
     mounting_hole_pitch_z_mm: Length
 
 
+class Bridge(Component):
+    guide_length_mm: Length
+    width_mm: Length
+    depth_mm: Length
+    height_mm: Length
+    inboard_mm: Length
+    spacer_mm: Length
+    spacer_diameter_mm: Length
+
+
 class Cots(Spec):
+    y_bridge: Bridge
     extrusion_2020: Extrusion
     fasteners: dict[Screw, Fastener]
     linear_rail_mgn12h: Rail
@@ -414,7 +426,19 @@ class Frame(Spec):
     phone_slots: Slots
 
 
+class Allowance(Spec):
+    name: Name
+    count: int = Field(gt=0)
+    unit_cny: Offset
+
+
+class Purchasing(Provenance):
+    extrusion_cny_per_m: Offset
+    lines: list[Allowance] = Field(min_length=1)
+
+
 class Specs(Spec):
+    purchasing: Purchasing
     features: Features
     processes: dict[Name, ProcessSpec]
     cots: Cots
@@ -504,6 +528,7 @@ def load_specs(root: Path = SPECS) -> Specs:
         }
         return Specs(
             features=processes.features,
+            purchasing=Purchasing.model_validate(_read(root / "purchasing.yaml")),
             processes=processes.processes,
             cots=cots,
             frame=frame,
