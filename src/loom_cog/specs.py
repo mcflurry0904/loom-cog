@@ -72,7 +72,19 @@ class ProcessSpec(Provenance):
         return self
 
 
+class Features(Spec):
+    boss_height_mm: Length = Field(ge=1.5, le=2)
+    nominal_key_mm: Length
+    adjustment_mm: Length = Field(ge=4)
+    fillet_mm: Length = Field(ge=1.5)
+    clamp_floor_mm: Length = Field(ge=2.5)
+    lug_mm: Length = Field(ge=3)
+    pad_lift_mm: Length
+    countersink_angle_deg: float = Field(gt=0, lt=180)
+
+
 class Processes(Spec):
+    features: Features
     processes: dict[Name, ProcessSpec]
 
 
@@ -376,6 +388,7 @@ class Frame(Spec):
 
 
 class Specs(Spec):
+    features: Features
     processes: dict[Name, ProcessSpec]
     cots: Cots
     frame: Frame
@@ -462,6 +475,12 @@ def load_specs(root: Path = SPECS) -> Specs:
             path.relative_to(root).as_posix(): PhoneFile.model_validate(_read(path)).phone
             for path in sorted((root / "phones").glob("*.yaml"))
         }
-        return Specs(processes=processes.processes, cots=cots, frame=frame, phones=phones)
+        return Specs(
+            features=processes.features,
+            processes=processes.processes,
+            cots=cots,
+            frame=frame,
+            phones=phones,
+        )
     except (OSError, ValueError, yaml.YAMLError) as exc:
         raise ValueError(f"{root}: {exc}") from exc

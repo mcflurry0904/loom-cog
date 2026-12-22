@@ -89,3 +89,14 @@ processes:
     density_g_per_cm3: 2.68
     price_cny_per_cm2: 0.075
     min_order_price_cny: 35.0
+
+# 跨工艺设计约束。间隙和孔径补偿仍由各自工艺控制。
+features:
+  boss_height_mm: 1.8
+  nominal_key_mm: 6.0
+  adjustment_mm: 5.0
+  fillet_mm: 1.6
+  clamp_floor_mm: 2.5
+  lug_mm: 4.0
+  pad_lift_mm: 4.0
+  countersink_angle_deg: 90.0
