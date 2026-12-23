@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from itertools import combinations
-from math import cos, radians, sin, tan
+from math import radians, tan
 
 import build123d as b
 
@@ -10,15 +10,16 @@ from loom_cog import cots
 from loom_cog.checks import Rejected, aligned, clearance, require_solid
 from loom_cog.model import PartArtifact
 from loom_cog.parts import GROUPS
-from loom_cog.parts.deck_plate import slot_xy
+from loom_cog.parts.deck_plate import slot_xy, stiffener_points, supports
 from loom_cog.parts.gantry_and_enclosure_kit import box_rail_pitch
 from loom_cog.parts.sentry_boom_kit import datums, optics
 from loom_cog.parts.z_head_carriage import Head
-from loom_cog.primitives import Point, at, cylinder, pattern, plate
+from loom_cog.primitives import at, cylinder, pattern, plate
 from loom_cog.specs import Specs
 
 from .layout import Layout, Mount, fans, guide_height, layout, stations
 from .stock import cross_beam, static_stock
+from .vise import check_seats, slot_assembly
 
 
 @dataclass
@@ -29,7 +30,7 @@ class AssemblyReport:
     seats_mm: dict[str, float] = field(default_factory=dict)
     travel_mm: dict[str, float] = field(default_factory=dict)
 
-    def test(self, a: b.Solid, b_: b.Solid, label: str) -> None:
+    def test(self, a: b.Solid | b.Compound, b_: b.Solid, label: str) -> None:
         self.booleans_mm3[label] = clearance(a, b_, label)
 
     def seat(self, a: b.Solid, b_: b.Solid, label: str) -> None:
@@ -56,33 +57,6 @@ def pairs(solids: dict[str, b.Solid], report: AssemblyReport) -> None:
         report.test(solids[left], solids[right], f"{left} / {right}")
 
 
-def _xy(points: list[Point]) -> list[Point]:
-    return sorted((x, y, 0.0) for x, y, z in points)
-
-
-def slot_assembly(
-    cfg: Specs, parts: dict[str, PartArtifact], fixed: dict[str, b.Solid], report: AssemblyReport
-) -> None:
-    deck = parts["deck_plate"]
-    clamp = GROUPS["phone_clamp"]
-    zones = cots.phone_keepouts(cfg.phone, cfg.features.pad_lift_mm)
-    # Physical features only. Optical and airflow exclusions are checked on each rail.
-    zones.pop("screen")
-    zones.pop("air")
-    zones["body"] = cots.phone_body(cfg.phone)
-    for station in cfg.frame.phone_slots.layout:
-        root = stations(cfg)[station.slot_id]
-        for label, obj in zones.items():
-            fixed[f"{station.slot_id}_{label}"] = root.apply(obj)
-        expected = [
-            (*slot_xy(station, (h.point[0], h.point[1])), 0.0)
-            for name in clamp
-            for h in parts[name].holes
-        ]
-        actual = [h.point for h in deck.holes if h.name.startswith(station.slot_id)]
-        report.alignment_mm[station.slot_id] = aligned(_xy(actual), _xy(expected), station.slot_id)
-
-
 def head_assembly(
     cfg: Specs, parts: dict[str, PartArtifact], process: str, report: AssemblyReport
 ) -> dict[str, b.Solid]:
@@ -90,12 +64,12 @@ def head_assembly(
     zones = h.envelopes()
     solids = {name: parts[name].solid for name in GROUPS["z_head_carriage"]}
     bracket = "hand_cam_bracket"
-    for key, insert in parts[bracket].inserts.items():
-        name = f"{bracket}_{key}"
-        require_solid(insert)
-        report.seat(solids[bracket], insert, name + " / tray")
-        report.seat(zones["hand"], insert, name + " / PCB")
-        solids[name] = insert
+    report.seat(solids[bracket], zones["hand"], "hand PCB on tray")
+    report.alignment_mm["hand mount face"] = aligned(
+        [h.mount_face(solids[bracket])],
+        [(*h.light[:2], zones["hand"].bounding_box().max.Z)],
+        "hand PCB face",
+    )
     for name, zone in zones.items():
         if name != "hand_fov":
             report.test(zone, zones["hand_fov"], f"{name} / hand FOV")
@@ -146,11 +120,10 @@ def sentry_assembly(
                 report.seat(fixed[mount.name], fixed[seat], mount.name + " / " + seat)
     stage = datums(cfg)[2]
     cam = cfg.cots.sentry_camera_4k
-    clearance_z = fov.bounding_box().max.Z - cfg.features.pad_lift_mm - cfg.phone.body.thickness_mm
+    clearance_z = fov.bounding_box().max.Z - cfg.features.pad_lift_mm - cfg.vise.max_thickness_mm
     limit = clearance_z * tan(radians(cam.fov_half_angle_deg))
-    body = cfg.phone.body
     for pos in cfg.frame.phone_slots.layout:
-        for corner_xy in pattern(body.width_mm, body.height_mm):
+        for corner_xy in pattern(cfg.vise.max_width_mm, cfg.vise.max_height_mm):
             x, y = slot_xy(pos, corner_xy)
             if abs(x - stage[0]) > limit or abs(y - stage[1]) > limit / cam.sensor_aspect:
                 raise Rejected(f"sentry coverage misses {pos.slot_id}")
@@ -170,6 +143,12 @@ def _travel(
     x, y = a.center
     h = Head(cfg, process)
     moving = {k: at(s, z=guide_height(cfg)) for k, s in head.items() if k != "guide"}
+    # XY travel is interlocked to a retracted tip. Limit the descent per station.
+    actuator = cfg.cots.solenoid_actuator
+    moving["stroke"] = at(
+        cylinder(actuator.stylus_tip_diameter_mm, actuator.stylus_total_extension_mm),
+        z=guide_height(cfg) + h.screen_z + actuator.stroke_mm,
+    )
     beam = cross_beam(cfg, h.beam_y)
     moving["X beam"] = beam.shape(cfg)
     rail = cfg.cots.linear_rail_mgn12h
@@ -221,6 +200,7 @@ def _travel(
     gantry = {k: v for k, v in moving.items() if k in y_only}
     pairs(gantry, report)
     boxes = {name: s.bounding_box() for name, s in fixed.items()}
+    mast_gaps = []
     for key, shape in moving.items():
         bb = shape.bounding_box()
         centre = bb.center()
@@ -245,6 +225,12 @@ def _travel(
             centre.Y + y,
             bb.min.Z,
         )
+        if key in ("guide", "MGN12H", "z_carriage_plate", "X beam", "hand_cam_bracket"):
+            # Measure the extreme pose against actual mast and rear gusset.
+            for obstacle_name in ("mast", "mast_base_gusset_1"):
+                gap = env.distance_to(fixed[obstacle_name])
+                mast_gaps.append(gap)
+                report.travel_mm[f"{key} sweep to {obstacle_name}"] = gap
         box = env.bounding_box()
         report.travel_mm[key + " min Z"] = bb.min.Z
         for name, obstacle in boxes.items():
@@ -259,67 +245,11 @@ def _travel(
             ):
                 continue
             report.test(env, fixed[name], f"sweep {key} / {name}")
-    back_limit = h.beam_y + cfg.cots.extrusion_2020.width_mm / 2 - a.y_min
-    report.travel_mm["beam to mast"] = (
-        -m.rails_mm.back - cfg.cots.extrusion_2020.width_mm / 2 - back_limit
-    )
-    if report.travel_mm["beam to mast"] < cfg.processes[process].clearance_loose_mm:
+    report.travel_mm["beam to mast"] = at(moving["X beam"], y=-a.y_min).distance_to(fixed["mast"])
+    report.travel_mm["rear clearance"] = min(mast_gaps)
+    if min(*mast_gaps, report.travel_mm["beam to mast"]) < 12:
         raise Rejected("insufficient beam-to-mast clearance")
-    # A neutral pose for the assembly drawing. Replace the swept keep-out
-    # with the retracted nominal tip before publishing the reference STEP.
-    actuator = cfg.cots.solenoid_actuator
-    extension = actuator.stylus_total_extension_mm
-    moving["stroke"] = at(
-        cylinder(actuator.stylus_tip_diameter_mm, extension),
-        z=guide_height(cfg) + h.screen_z + actuator.stroke_mm,
-    )
     return {key: at(s, 0 if key in y_only else x, y) for key, s in moving.items()}
-
-
-def _release(
-    cfg: Specs, process: str, mounts: list[Mount], fixed: dict[str, b.Solid], report: AssemblyReport
-) -> None:
-    """Bound the complete unlock motion against all other phone stations.
-
-    Distance between two solids cannot decrease by more than the length
-    translated. Prune distant neighbours using a lower bound from their boxes.
-    """
-    opening = cfg.features.clamp_travel_mm / 2
-    cells = {name: body.bounding_box() for name, body in fixed.items() if name.startswith("phone_")}
-    roots = stations(cfg)
-    for mount in mounts:
-        if not mount.slot:
-            raise Rejected("slider has no phone station")
-        moving = fixed[mount.name]
-        a = cells[mount.name]
-        candidates = []
-        for key, bx in cells.items():
-            if mount.slot in key:
-                continue
-            bound = max(
-                0.0,
-                a.min.X - bx.max.X,
-                bx.min.X - a.max.X,
-                a.min.Y - bx.max.Y,
-                bx.min.Y - a.max.Y,
-                a.min.Z - bx.max.Z,
-                bx.min.Z - a.max.Z,
-            )
-            candidates.append((bound, key))
-        distance = float("inf")
-        closest = ""
-        for lower, other in sorted(candidates):
-            if lower >= distance:
-                break
-            gap = moving.distance_to(fixed[other])
-            if gap < distance:
-                distance, closest = gap, other
-        yaw = radians(roots[mount.slot].yaw + mount.yaw)
-        released = at(moving, opening * cos(yaw), opening * sin(yaw))
-        report.test(released, fixed[closest], f"release {mount.slot} / {closest}")
-        report.travel_mm[f"{mount.slot} release margin"] = distance - opening
-        if distance - opening < cfg.processes[process].clearance_loose_mm:
-            raise Rejected(f"{mount.name}: insufficient space to release near {closest}")
 
 
 def _frame_joints(
@@ -344,24 +274,24 @@ def _frame_joints(
     for i in range(6):
         report.seat(deck, fixed[f"spacer_{i}"], f"deck support {i}")
         report.seat(fixed[f"spacer_{i}"], fixed[f"ledge_{i // 3}"], f"deck spacer on ledge {i}")
-    for name in GROUPS["phone_clamp"]:
-        for mount in placements[name]:
-            # Prove contact on each ear next to its own fastener. This also detects
-            # accidental mounting over a vent, which global minimum distance misses.
-            rail_part = fixed[mount.name]
-            gap = abs(rail_part.bounding_box().min.Z - deck.bounding_box().max.Z)
-            if gap > 1e-5:
-                raise Rejected(f"floating clamp {mount.name}")
-            station = next(s for s in cfg.frame.phone_slots.layout if s.slot_id == mount.slot)
-            for i, hole in enumerate(parts[name].holes):
-                x, y, _ = hole.point
-                samples = [slot_xy(station, (x + dx, y + dy)) for dx, dy in pattern(8, 8)]
-                if not any(
-                    rail_part.is_inside((u, v, 0.1)) and deck.is_inside((u, v, -0.1))
-                    for u, v in samples
-                ):
-                    raise Rejected(f"unsupported ear {mount.name}")
-                report.seats_mm[f"{mount.name} ear {i}"] = gap
+    probes = []
+    for i, (x, y) in enumerate(stiffener_points(cfg), start=len(supports(cfg))):
+        spacer = fixed[f"spacer_{i}"]
+        report.seat(deck, spacer, f"deck support {i}")
+        report.seat(spacer, fixed["stiffener"], f"spacer {i} on stiffener")
+        probes.append((x, y, 0.0))
+    report.alignment_mm["stiffener M5"] = aligned(
+        [
+            (h.point[0], h.point[1], 0.0)
+            for h in parts["deck_plate"].holes
+            if h.name == "stiffener M5"
+        ],
+        probes,
+        "stiffener M5",
+    )
+    for i in (0, 1):
+        report.seat(fixed["stiffener"], fixed[f"ledge_{i}"], f"stiffener end {i}")
+    check_seats(cfg, fixed, report)
     fan = cfg.cots.cooling_fan_120
     for i, (x, y) in enumerate(fans(cfg)):
         bars = placements["fan_mount"][2 * i : 2 * i + 2]
@@ -432,6 +362,10 @@ def verify_machine(
         expected = [(m.name, m.slot) for m in required[key]]
         if [(m.name, m.slot) for m in placements[key]] != expected:
             raise Rejected(f"missing or duplicate {key} instance")
+        if len({(m.slot, m.offset, m.yaw) for m in placements[key]}) != len(placements[key]):
+            raise Rejected(f"collision: duplicate placement of {key}")
+        if parts[key].anchor == "slot" and placements[key] != required[key]:
+            raise Rejected(f"incorrect vise offset for {key}")
         if parts[key].anchor == "carriage" and placements[key] != required[key]:
             raise Rejected(f"unexpected carriage offset for {key}")
     roots = stations(cfg)
@@ -448,13 +382,14 @@ def verify_machine(
             for label, insert in parts[key].inserts.items():
                 name = f"{mount.name}_{label}"
                 fixed[name] = root.apply(mount.apply(insert))
+                if mount.slot and not label.startswith("pad_"):
+                    continue
                 other = f"{mount.slot}_body" if mount.slot else f"fan_{index // 2}"
                 report.seat(fixed[mount.name], fixed[name], name + " / pocket")
                 report.seat(fixed[other], fixed[name], name + " / " + other)
     for solid in fixed.values():
         require_solid(solid)
     pairs(fixed, report)
-    _release(cfg, process, placements["phone_clamp_slider"], fixed, report)
     _frame_joints(cfg, parts, placements, fixed, report)
     sentry_assembly(cfg, placements, fixed, report)
     head = head_assembly(cfg, parts, process, report)

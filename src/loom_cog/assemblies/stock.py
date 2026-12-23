@@ -6,10 +6,10 @@ from typing import Literal
 import build123d as b
 
 from loom_cog import cots
-from loom_cog.parts.deck_plate import supports
+from loom_cog.parts.deck_plate import stiffener_points, supports
 from loom_cog.parts.gantry_and_enclosure_kit import box_thickness
 from loom_cog.parts.sentry_boom_kit import datums, optics
-from loom_cog.primitives import Point, at, cut, cylinder, plate
+from loom_cog.primitives import Point, at, cut, cylinder, join, plate
 from loom_cog.specs import Specs
 
 from .layout import Layout, fans, guide_height
@@ -64,6 +64,15 @@ def beams(cfg: Specs) -> list[Beam]:
         rails.append(Beam(f"cross_{i}", "X", (left, y, mid), width))
     for i, x in enumerate(sorted({x for x, y in pad_points})):
         rails.append(Beam(f"ledge_{i}", "Y", (x, start + h, mid), end - start - 2 * h))
+    inner = min(x for x, y in pad_points) + h
+    rails.append(
+        Beam(
+            "stiffener",
+            "X",
+            (inner, -cfg.frame.deck_plate.stiffener_y_mm, mid),
+            max(x for x, y in pad_points) - h - inner,
+        )
+    )
     pitch = cfg.cots.cooling_fan_120.hole_pitch_mm
     for i, y in enumerate(sorted({y + dy for x, y in fans(cfg) for dy in (-pitch / 2, pitch / 2)})):
         rails.append(Beam(f"fan_rail_{i}", "X", (left, y, low), width))
@@ -101,8 +110,21 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
     top = z.mid_rail_center_z + h - z.deck_top_z
     depth = -top - cfg.frame.deck_plate.thickness_mm
     spacer = cut(cylinder(12, depth), cylinder(c.fasteners["m5"].clearance_hole_mm, depth))
-    for i, (x, y) in enumerate(supports(cfg)):
+    for i, (x, y) in enumerate(supports(cfg) + stiffener_points(cfg)):
         solids[f"spacer_{i}"] = at(spacer, x, y, top)
+    fastener = c.fasteners["m5"]
+    washer_t = c.vise_hardware.washer_mm
+    washer = cut(
+        cylinder(2 * fastener.nominal_diameter_mm, washer_t),
+        cylinder(fastener.clearance_hole_mm, washer_t),
+    )
+    screw = join(
+        cylinder(fastener.head_diameter_mm, fastener.head_height_mm),
+        at(cylinder(fastener.nominal_diameter_mm, 12), z=-12),
+    )
+    for i, (x, y) in enumerate(stiffener_points(cfg)):
+        solids[f"stiffener_bolt_{i}"] = at(screw, x, y, washer_t)
+        solids[f"stiffener_washer_{i}"] = at(washer, x, y)
     for i, (x, y) in enumerate(fans(cfg)):
         solids[f"fan_{i}"] = at(
             cots.fan_120(c), x, y, z.fan_top_z - c.cooling_fan_120.thickness_mm - z.deck_top_z

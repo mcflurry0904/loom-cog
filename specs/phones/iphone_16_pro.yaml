@@ -1,0 +1,44 @@
+# 标称测试样机。镜组、按键区及插头为设计包络，装机前按实物复测。
+phone:
+  model_id: iphone_16_pro
+  display_name: iphone 16 pro
+  verified: false
+  verify_before_order: true
+  source: nominal
+  body:
+    width_mm: 71.5
+    height_mm: 149.6
+    thickness_mm: 8.25
+    corner_radius_mm: 9.0
+  screen_keepout:
+    margin_left_mm: 1.44
+    margin_right_mm: 1.44
+    margin_top_mm: 1.44
+    margin_bottom_mm: 1.44
+    clearance_above_glass_mm: 15.0
+  camera_bump_keepout:
+    from_left_mm: 4.0
+    from_top_mm: 4.0
+    width_mm: 38.0
+    height_mm: 42.0
+    protrusion_mm: 4.0
+  side_buttons_keepout:
+  - side: right
+    from_bottom_mm: 62.0
+    length_mm: 35.0
+    protrusion_mm: 1.5
+    extra_clearance_mm: 4.0
+  - side: left
+    from_bottom_mm: 70.0
+    length_mm: 39.0
+    protrusion_mm: 1.5
+    extra_clearance_mm: 4.0
+  usb_port_keepout:
+    offset_from_center_x_mm: 0.0
+    plug_width_mm: 14.0
+    plug_thickness_mm: 8.0
+    elbow_reach_mm: 14.0
+    plug_and_bend_length_mm: 32.0
+  thermal_vent_zone:
+    margin_x_mm: 12.0
+    margin_y_mm: 28.0

@@ -34,13 +34,33 @@ def measuring(cfg: Specs) -> str:
     bridge = c.y_bridge
     stack = cots.IdlerStack(cfg)
     idler, drive = c.gt2_idler_pulley, c.gt2_drive_pulley
-    return f"""## 下单前卡尺复核清单
+    stations = []
+    for slot in cfg.frame.phone_slots.layout:
+        phone = cfg.phone_for(slot)
+        w = phone.body.width_mm
+        h = phone.body.height_mm
+        t = phone.body.thickness_mm
+        stages = c.solenoid_actuator.stroke_mm + cfg.vise.min_thickness_mm - t
+        stations.append(
+            f"| {slot.slot_id} | {phone.model_id} | {w:g} × {h:g} × {t:g} | {slot.center_x_mm - w / 2:g} | {slot.center_y_mm - cfg.vise.bottom:g} | {stages:.2f} | {'实测' if phone.verified else '待测'} |"
+        )
+    rows = "\n".join(stations)
+    return f"""## 手机与虎钳放样
+
+机控坐标单位 mm。实机先校准笔尖，触屏行程仅供限程和顺应性复核。
+
+| 槽号 | 档案 | 宽 × 长 × 厚 | 左垫面 X | 底边 Y | 触屏行程 | 标记 |
+|---|---|---|---:|---:|---:|---|
+{rows}
+
+## 下单前卡尺复核清单
 
 尺寸单位 mm。下列数值是本次模型的输入。请记录型号、批次、测量人和日期。先改对应 YAML，再把实测项目的来源改成测量记录，确认后设 verified 为 true 并解除 verify_before_order 标记。
 
 - [ ] **试片与五金**。按列试 M3、M4、M5。按行记录紧配孔、补偿孔与六角槽、宽松孔、腰孔。核对真实头径、头高、螺母对边与厚度，验证垫圈和扳手操作空间，再更新 processes.yaml。
 - [ ] **型材与板材**。量 2020 槽口、深度、槽唇、T 母可用啮合深度和实际外宽。核对下料直角度、梁距、台面板厚与平面度。四只脚座标称受载高 {c.frame_foot.installed_height_mm:g}，核对端面接口、平稳性及电控箱底部离桌间隙。确认垫片压缩后仍有净空，按叠厚重新选螺钉长度。
-- [ ] **八台手机逐台量**。默认 {p.model_id}，外廓 {p.body.width_mm:g} × {p.body.height_mm:g} × {p.body.thickness_mm:g}，圆角 R{p.body.corner_radius_mm:g}。核对屏幕四边、各键起止与凸出、保护膜和壳。背摄距左/上 {b.from_left_mm:g}/{b.from_top_mm:g}，占地 {b.width_mm:g} × {b.height_mm:g}，凸出 {b.protrusion_mm:g}。检查四托点受力和背部风道。
+- [ ] **八台手机逐台量**。默认 {p.model_id}，外廓 {p.body.width_mm:g} × {p.body.height_mm:g} × {p.body.thickness_mm:g}，圆角 R{p.body.corner_radius_mm:g}。核对屏幕四边、各键起止与凸出、保护膜和壳。背摄距左/上 {b.from_left_mm:g}/{b.from_top_mm:g}，占地 {b.width_mm:g} × {b.height_mm:g}，凸出 {b.protrusion_mm:g}。检查六托点受力和背部风道。
+- [ ] **虎钳**。核对预弯头宽度和下穿距离、镜组距左右边的小余量、按键禁区与 24–114 mm 窗口。试装 Ø3 带头导销，核对横向 M4 全牙长度、六角埋槽、推力垫圈、法兰母对边与伸入 FR4 的高度。手拧头实装后不得高于 11.5 mm。
 - [ ] **弯头**。USB-C 中心横偏 {u.offset_from_center_x_mm:g}，插头 {u.plug_width_mm:g} × {u.plug_thickness_mm:g}，向前伸出 {u.elbow_reach_mm:g}，总路径 {u.plug_and_bend_length_mm:g}。带线实插，核对向背面转折方向和下穿包络。
 - [ ] **运动**。MGN12H 孔距 {c.linear_rail_mgn12h.hole_pitch_x_mm:g} × {c.linear_rail_mgn12h.hole_pitch_y_mm:g}，核对滑块与导轨装好后的总高、偏心和有效行程。端座包络 {bridge.width_mm:g} × {bridge.depth_mm:g} × {bridge.height_mm:g}，内移 {bridge.inboard_mm:g}。核对端座承台、转向轮高度、GT2 压条孔距和皮带路径。电机孔距 {c.stepper_nema17.mounting_pitch_mm:g}，止口 Ø{c.stepper_nema17.pilot_boss_diameter_mm:g}，复核轴径、轴长、带轮、惰轮孔和隔套。
 - [ ] **带轮叠高**。同步轮 Ø{drive.outer_diameter_mm:g} × {drive.total_height_mm:g}，内孔 {drive.bore_diameter_mm:g}，带中心距轮底 {drive.belt_centre_from_base_mm:g}。惰轮 Ø{idler.outer_flange_diameter_mm:g} × {idler.total_height_mm:g}，孔径 {idler.bore_diameter_mm:g}。核对 M5 × {idler.axle_length_mm:g} 轴光杆段、锁母有效啮合、下垫 {idler.washer_thickness_mm:g}、底隔套 {stack.base:g}、层间隔套 {stack.between:g}、顶垫 {idler.top_shim_mm:g}。检查 Ø{idler.sleeve_outer_mm:g} 隔套只抵住轴承内圈，手转无卡滞，两层带中心距 {2 * cfg.frame.machine.motion.belt_half_pitch_mm:g}。
@@ -89,7 +109,7 @@ def bom(job: Build) -> str:
         ]
     )
     if job.assembly:
-        hardware["3 mm 硬垫隔套 Ø12 / Ø5.3"] = 6
+        hardware["3 mm 硬垫隔套 Ø12 / Ø5.3"] = 10
         lengths = Counter(beam.length for beam in cut_list(job))
         length = sum(size * n for size, n in lengths.items()) / 1000
         lines.extend(
@@ -138,8 +158,12 @@ def bom(job: Build) -> str:
         if part.anchor != "slot":
             continue
         for label, insert in part.inserts.items():
+            if not label.startswith("pad_"):
+                continue
             dims = sorted(round(v, 4) for v in insert.bounding_box().size)
-            use = {"foot": "底托", "side": "侧挡", "end": "端挡"}[label.split("_")[0]]
+            use = {"back": "底托", "side": "侧挡", "stop": "底挡", "top": "顶挡"}[
+                label.split("_")[1]
+            ]
             pads[part.display_name, use, f"{dims[2]:g} × {dims[1]:g}"] += job.count(key)
     if pads:
         lines.extend(

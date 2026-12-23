@@ -25,7 +25,7 @@ class Head:
             z.deck_top_z
             - z.cross_beam_z
             + self.specs.features.pad_lift_mm
-            + self.specs.phone.body.thickness_mm
+            + self.specs.vise.min_thickness_mm
         )
 
     @property
@@ -50,6 +50,19 @@ class Head:
             / 2
         )
         return 0, -(radius + tip + cfg.processes[self.process].clearance_loose_mm), h
+
+    def mount_face(self, bracket: b.Solid) -> tuple[float, float, float]:
+        # The optical axis passes through the wiring cutout. Use the largest
+        # downward planar face, not a point sample in the middle of the void.
+        face = max(
+            (
+                s
+                for s in bracket.faces()
+                if s.geom_type == b.GeomType.PLANE and s.normal_at().Z < -0.999999
+            ),
+            key=lambda s: s.area,
+        )
+        return self.light[0], self.light[1], face.center().Z
 
     @property
     def face_y(self) -> float:
@@ -196,12 +209,7 @@ def _hand(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
     d = Drill(cfg, h.process)
     _, y, z = h.light
     root = h.face_y - t
-    base = (
-        z
-        + cam.lens_protrusion_mm
-        + cam.pcb_thickness_mm
-        + cfg.frame.machine.motion.camera_spacer_mm
-    )
+    base = z + cam.lens_protrusion_mm + cam.pcb_thickness_mm
     front = y - cam.pcb_height_mm / 2 - 2 * t
     length = h.face_y - front
     shelf = at(plate(54, length, t, f.fillet_mm), 0, (front + h.face_y) / 2, base)
@@ -213,13 +221,7 @@ def _hand(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
         # A small overlap into the flange anchors the rounded gusset.
         stock = join(stock, at(rib, x + t / 2, root, base + t))
         d.add("backplate", (sign * 12, root + t / 2, -31), "Y", "m3", t)
-    spacers = {}
-    height = cfg.frame.machine.motion.camera_spacer_mm
-    spacer = cots.sleeve(
-        cam.spacer_outer_mm, cfg.cots.fasteners[cam.mounting_thread].clearance_hole_mm, height
-    )
-    for i, (dx, dy) in enumerate(pattern(cam.mounting_hole_pitch_mm, cam.mounting_hole_pitch_mm)):
-        spacers[f"spacer_{i}"] = at(spacer, dx, y + dy, base - height)
+    for dx, dy in pattern(cam.mounting_hole_pitch_mm, cam.mounting_hole_pitch_mm):
         d.add(
             "hand UVC",
             (dx, y + dy, base + t / 2),
@@ -242,9 +244,8 @@ def _hand(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
             f"Optical centre (0, {y:.2f}, {z:.2f})",
             f"Clear half-angle {cam.fov_half_angle_deg:g} deg",
         ),
-        {"M3x14 + 平垫 + 防松螺母": 2, f"M3x16 + {height:g} mm 尼龙隔柱 + 绝缘垫 + 螺母": 4},
+        {"M3x14 + 平垫 + 防松螺母": 2, "M3x10 + 外侧绝缘垫 + 防松螺母（手眼板直接贴底）": 4},
         zones,
-        spacers,
     )
 
 

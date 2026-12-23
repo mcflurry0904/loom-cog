@@ -12,7 +12,7 @@
 
 ## 当前状态快照
 
-- 当前里程碑：M6 完成
+- 当前里程碑为 M6 后的虎钳升级，已完成
 - 参考视频路径：`references/virtual-loom-3d-demo.mp4`
 - 目标主力工艺：`taobao_mjf_pa12`（结构件）+ `taobao_laser_fr4`（平面底板）
 - M0 · ruff、mypy strict、pytest -v（17 passed）、validate-specs 与 inspect-video 通过。
@@ -22,3 +22,8 @@
 - M4 · ruff、mypy strict、pytest -v（47 passed）。双工艺、全行程、两视锥、支架孔距通过，11 件试导出均为单一水密 3MF。
 - M5 · ruff、mypy strict、pytest -v --cov=loom_cog --cov-report=term-missing（53 passed，1989/2018 行）、全量 build --export-twin 均通过。
 - M6 · ruff、mypy strict、pytest -v --cov=loom_cog --cov-report=term-missing（63 passed，2379/2415 行）、validate-specs、coupon、全量双路构建与发布审计全部通过。scripts/verify_all.ps1 默认和备用批次均返回 0。16 种定制件、15 个 GLB、49 个挂载实例，392 次整机求交和 349 处接触检查通过。详见 reports/final_summary.md。
+
+
+## 虎钳与异构手机升级
+
+2026-12-23 完成 3 件通用虎钳、4 款标称手机与 8 槽混装、底板中梁、后立柱净空和手眼贴合校准。四项门禁返回 0，79 项通过，2674/2715 行。17 种定制件、16 个 GLB、57 个实例。977 次装配求交均为零。交付与复验边界见 [验收记录](../reports/final_summary.md)。

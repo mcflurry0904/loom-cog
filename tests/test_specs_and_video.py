@@ -15,8 +15,8 @@ from loom_cog.specs import load_specs
 def test_matrix_and_provenance():
     cfg = load_specs()
     slots = cfg.frame.phone_slots.layout
-    assert [s.xy for s in slots] == [(x, y) for y in (-100, -280) for x in (56, 146, 236, 326)]
-    assert cfg.phone.body.width_mm == 72
+    assert [s.xy for s in slots] == [(x, y) for y in (-86, -314) for x in (41, 147, 253, 359)]
+    assert cfg.phone.body.width_mm == 71.5
     assert {
         "solenoid_actuator",
         "hand_camera_uvc",
@@ -45,7 +45,7 @@ def test_matrix_and_provenance():
         ("machine_frame.yaml", "phone_08", "phone_07"),
         ("machine_frame.yaml", "520.0", "522.0"),
         ("machine_frame.yaml", "117.0", "118.0"),
-        ("machine_frame.yaml", "matrix_67", "absent"),
+        ("machine_frame.yaml", "iphone_16_pro", "absent"),
         ("phones/phone_standard_67.yaml", "width_mm: 76.0", "width_mm: 12.0"),
         ("phones/matrix_67.yaml", "verified: false", "verified: false\n  verified: false"),
     ],

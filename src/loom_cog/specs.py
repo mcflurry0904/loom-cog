@@ -84,13 +84,60 @@ class Features(Spec):
     tie_width_mm: Length
     tie_length_mm: Length
     tensioner_travel_mm: Length = Field(ge=4)
-    clamp_travel_mm: Length = Field(ge=4)
     pad_lift_mm: Length
     countersink_angle_deg: float = Field(gt=0, lt=180)
 
 
+class Vise(Spec):
+    min_width_mm: Length
+    max_width_mm: Length
+    min_height_mm: Length
+    max_height_mm: Length
+    min_thickness_mm: Length
+    max_thickness_mm: Length
+    bump_limit_mm: Length
+    open_x_mm: Length
+    open_y_mm: Length
+    ceiling_mm: Length
+    rail_mm: Length
+    left_rail_mm: Length
+    web_mm: Length
+    ear_mm: Length
+    top_ear_mm: Length
+    ear_length_mm: Length
+    pad_height_mm: Length
+    post_mm: Length
+    post_x_mm: Length
+    bridge_depth_mm: Length
+    bridge_web_mm: Length
+    drive_from_edge_mm: Length
+    guide_spacing_mm: Length
+    shoe_width_mm: Length
+    y_lock_mm: Length
+    y_floor_mm: Length
+    y_key_mm: Length
+    y_key_pitch_mm: Length
+    y_sole_width_mm: Length
+    y_sole_depth_mm: Length
+
+    @property
+    def bottom(self) -> float:
+        return -self.max_height_mm / 2
+
+    def check_size(self, phone: PhoneSpec) -> None:
+        b = phone.body
+        if not (
+            self.min_width_mm <= b.width_mm <= self.max_width_mm < self.open_x_mm
+            and self.min_height_mm <= b.height_mm <= self.max_height_mm < self.open_y_mm
+            and self.min_thickness_mm <= b.thickness_mm <= self.max_thickness_mm
+            and phone.camera_bump_keepout.protrusion_mm <= self.bump_limit_mm
+        ):
+            raise ValueError(f"{phone.model_id}: outside vise capacity")
+
+
 class Processes(Spec):
     features: Features
+    vise: Vise
     processes: dict[Name, ProcessSpec]
 
 
@@ -242,7 +289,28 @@ class Bridge(Component):
     spacer_diameter_mm: Length
 
 
+class ViseHardware(Component):
+    knob_diameter_mm: Length
+    knob_depth_mm: Length
+    washer_mm: Length
+    lead_length_mm: Length
+    retainer_diameter_mm: Length
+    retainer_thickness_mm: Length
+    thread_pitch_mm: Length
+    pin_diameter_mm: Length
+    pin_length_mm: Length
+    pin_cap_mm: Length
+    pin_head_mm: Length
+    flange_diameter_mm: Length
+    flange_thickness_mm: Length
+    hex_height_mm: Length
+    lock_diameter_mm: Length
+    lock_length_mm: Length
+    mount_length_mm: Length
+
+
 class Cots(Spec):
+    vise_hardware: ViseHardware
     frame_foot: Foot
     y_bridge: Bridge
     extrusion_2020: Extrusion
@@ -403,7 +471,6 @@ class Levels(Spec):
 class Motion(Spec):
     belt_half_pitch_mm: Length
     hand_height_above_deck_mm: Length
-    camera_spacer_mm: Length
     motor_spindle_x_mm: Length
     pulley_height_mm: Length
     rear_station_from_post_mm: Length
@@ -426,7 +493,8 @@ class Deck(Spec):
     thickness_mm: Length
     vent_hole_diameter_mm: Length
     vent_grid_pitch_mm: Length
-    clamp_mount_slot_pitch_mm: Length
+    stiffener_y_mm: Length
+    stiffener_x_offset_mm: Length
 
 
 class Fans(Spec):
@@ -438,6 +506,7 @@ class Fans(Spec):
 
 class Slot(Spec):
     slot_id: Name
+    phone_spec: Name | None = None
     center_x_mm: float
     center_y_mm: float
     yaw_deg: float
@@ -473,6 +542,7 @@ class Purchasing(Provenance):
 class Specs(Spec):
     purchasing: Purchasing
     features: Features
+    vise: Vise
     processes: dict[Name, ProcessSpec]
     cots: Cots
     frame: Frame
@@ -481,6 +551,9 @@ class Specs(Spec):
     @property
     def phone(self) -> PhoneSpec:
         return self.phones[self.frame.phone_slots.default_phone_spec]
+
+    def phone_for(self, slot: Slot) -> PhoneSpec:
+        return self.phones[slot.phone_spec or self.frame.phone_slots.default_phone_spec]
 
     @property
     def verify_before_order(self) -> dict[str, Provenance]:
@@ -533,6 +606,10 @@ class Specs(Spec):
         ):
             raise ValueError("inconsistent frame extents")
         layout = f.phone_slots.layout
+        for slot in layout:
+            if slot.yaw_deg != 0 or (slot.phone_spec and slot.phone_spec not in self.phones):
+                raise ValueError("unknown profile or non-upright slot")
+            self.vise.check_size(self.phone_for(slot))
         if (
             {s.slot_id for s in layout} != {f"phone_{n:02d}" for n in range(1, 9)}
             or len({s.xy for s in layout}) != len(layout)
@@ -568,6 +645,7 @@ def load_specs(root: Path = SPECS) -> Specs:
         }
         return Specs(
             features=processes.features,
+            vise=processes.vise,
             purchasing=Purchasing.model_validate(_read(root / "purchasing.yaml")),
             processes=processes.processes,
             cots=cots,

@@ -34,7 +34,7 @@ def require_solid(s: object) -> None:
         raise Rejected("non-positive volume or open shell")
 
 
-def common_volume(a: b.Solid, b_: b.Solid) -> float:
+def common_volume(a: b.Solid | b.Compound, b_: b.Solid | b.Compound) -> float:
     operation = BRepAlgoAPI_Common(a.wrapped, b_.wrapped)
     if not operation.IsDone() or operation.Shape().IsNull():
         raise Rejected("OCCT common failed")
@@ -46,7 +46,7 @@ def common_volume(a: b.Solid, b_: b.Solid) -> float:
     return volume
 
 
-def clearance(a: b.Solid, b_: b.Solid, label: str) -> float:
+def clearance(a: b.Solid | b.Compound, b_: b.Solid | b.Compound, label: str) -> float:
     value = common_volume(a, b_)
     if value > MAX_INTERSECTION:
         raise Rejected(f"{label}: collision {value:.9g} mm3")

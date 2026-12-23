@@ -47,7 +47,22 @@ def test_machine_report(compiled):
     assert max(gates["alignment_mm"].values()) <= 0.05
     assert len(gates["booleans_mm3"]) > 100
     assert max(gates["booleans_mm3"].values()) <= 1e-6
-    assert gates["travel_mm"]["beam to mast"] >= 2
+    assert gates["travel_mm"]["beam to mast"] == pytest.approx(16)
+    assert gates["travel_mm"]["rear clearance"] >= 12
+    assert gates["travel_mm"]["MGN12H sweep to mast"] >= 12
+    assert gates["travel_mm"]["vise max Z"] <= 11.5
+    assert gates["travel_mm"]["vise to thin glass"] == pytest.approx(0.4)
+    assert sum(k.startswith("all poses ") for k in gates["booleans_mm3"]) == 28
+    assert gates["booleans_mm3"]["vise / Z ceiling"] == 0
+    beam_checks = [
+        v for k, v in gates["booleans_mm3"].items() if k.endswith("travel / stiffener hardware")
+    ]
+    assert len(beam_checks) == 24 and max(beam_checks) == 0
+    assert all(
+        gates["booleans_mm3"][f"{p.model_id} closed / {k}"] == 0
+        for p in (job.cfg.phone_for(s) for s in job.cfg.frame.phone_slots.layout)
+        for k in ("usb_c", "air", "camera_bump", "screen", "button_0")
+    )
     assert gates["travel_mm"]["controller to bench"] == pytest.approx(10)
     assert tuple(beam["start"] for beam in report["beams"] if beam["name"] == "X beam") == (
         [-40, -156, 146],
@@ -56,14 +71,16 @@ def test_machine_report(compiled):
         -120
     ] * 4
     assert gates["travel_mm"]["X guide end margin"] == pytest.approx(17.3)
-    assert gates["travel_mm"]["Y guide 0 end margin"] == pytest.approx(6.3)
+    assert gates["travel_mm"]["Y guide 0 end margin"] == pytest.approx(13.3)
     margins = [v for k, v in gates["travel_mm"].items() if k.endswith("release margin")]
-    assert len(margins) == 8 and min(margins) == pytest.approx(2.75)
+    assert len(margins) == 8 and min(margins) == pytest.approx(0.75)
     for i in (0, 1):
         assert gates["travel_mm"][f"plate to bridge {i}"] > 4
         assert gates["booleans_mm3"][f"X travel MGN12H / bridge {i}"] == 0
     assert gates["travel_mm"]["stroke min Z"] == pytest.approx(
-        job.cfg.features.pad_lift_mm + job.cfg.phone.body.thickness_mm
+        job.cfg.features.pad_lift_mm
+        + job.cfg.vise.min_thickness_mm
+        + job.cfg.cots.solenoid_actuator.stroke_mm
     )
     assert set(report["mounts"]) == set(job.parts) - {"fit_test_coupon"}
 
@@ -71,10 +88,14 @@ def test_machine_report(compiled):
 def test_review_and_seating(compiled):
     job, root = compiled
     scene = job.scene
-    assert sum(k.startswith("phone_clamp_") for k in scene) == 16 + 80
+    assert sum(k.startswith("phone_vise_") and k.endswith("_knob") for k in scene) == 40
+    assert sum("_pad_" in k for k in scene) == 104
     assert sum("_ring_" in k for k in scene) == 24
-    assert sum(k.startswith("hand_cam_bracket_spacer") for k in scene) == 4
-    assert scene["stroke"].bounding_box().min.Z == pytest.approx(22.2)
+    assert sum(k.startswith("hand_cam_bracket_spacer") for k in scene) == 0
+    assert scene["hand"].bounding_box().max.Z == pytest.approx(
+        scene["hand_cam_bracket"].bounding_box().min.Z
+    )
+    assert scene["stroke"].bounding_box().min.Z == pytest.approx(21.9)
     assert scene["MGN12H"].bounding_box().center().X == pytest.approx(200)
     with Image.open(root / "review" / "assembly.png") as image:
         assert image.width >= 1800 and image.height >= 1200
@@ -90,7 +111,7 @@ def test_order_separation(compiled):
     job, root = compiled
     for name, extension, n in (
         ("00_coupon", ".step", 1),
-        ("01_print", ".step", 14),
+        ("01_print", ".step", 15),
         ("02_sheet", ".dxf", 1),
     ):
         with ZipFile(root / "orders" / (name + ".zip")) as archive:
@@ -116,8 +137,8 @@ def test_manufacturing_roundtrip(compiled):
     job, root = compiled
     folder = root / "manufacture"
     manifest = read(folder / "manifest.json")
-    assert len(manifest["parts"]) == len(job.parts) == 16
-    assert sum(p["quantity"] for p in manifest["parts"]) == 50
+    assert len(manifest["parts"]) == len(job.parts) == 17
+    assert sum(p["quantity"] for p in manifest["parts"]) == 58
     assert sum(p["unit_price_cny"] * p["quantity"] for p in manifest["parts"]) == pytest.approx(
         job.price
     )
@@ -155,16 +176,16 @@ def test_glb_roundtrip(compiled):
     job, root = compiled
     folder = root / "twin"
     doc = read(folder / "manifest.json")
-    assert (doc["unit"], doc["up_axis"], doc["schema_version"]) == ("mm", "Y", "1.0.0")
+    assert (doc["unit"], doc["up_axis"], doc["schema_version"]) == ("mm", "Y", "2.0.0")
     assert doc["generated_by"] == "loom-cog" and doc["process"] == DEFAULT_PRINT
     bindings = doc["anchor_bindings"]
     assert bindings["carriage"]["offset_from_state_tick_mm"] == [0, 146, 0]
     assert [s["position_mm"] for s in bindings["slot"]["stations"]] == [
-        [x, 4, y] for y in (100, 280) for x in (56, 146, 236, 326)
+        [x, 0, y] for y in (86, 314) for x in (41, 147, 253, 359)
     ]
     assert doc["optics"]["sentry_frame_mm"] == [200, 460, 200]
-    assert len(list(folder.glob("*.glb"))) == len(doc["parts"]) == 15
-    assert Counter(row["anchor"] for row in doc["parts"]) == {"slot": 2, "carriage": 4, "frame": 9}
+    assert len(list(folder.glob("*.glb"))) == len(doc["parts"]) == 16
+    assert Counter(row["anchor"] for row in doc["parts"]) == {"slot": 3, "carriage": 4, "frame": 9}
     ids = set()
     for item in doc["parts"]:
         key = item["part_id"]
@@ -193,7 +214,7 @@ def test_glb_roundtrip(compiled):
             assert instance["rotation_deg"] == [0, ref.yaw, 0]
             if part.anchor == "slot":
                 assert instance["slot_id"] == ref.slot
-    assert len(ids) == 49
+    assert len(ids) == 57
 
 
 def test_all_world_poses(compiled):
@@ -235,7 +256,7 @@ def test_all_world_poses(compiled):
                 mounted.center_mass, [centre.X, centre.Z, -centre.Y], atol=0.03, rtol=0
             )
             count += 1
-    assert count == sum(len(ms) for ms in job.placements.values()) == 49
+    assert count == sum(len(ms) for ms in job.placements.values()) == 57
 
 
 def test_fail_closed(cfg, tmp_path, monkeypatch):
@@ -266,7 +287,7 @@ def test_bad_placement(cfg):
     with pytest.raises(Rejected, match="collision"):
         verify_machine(cfg, parts, mounts, DEFAULT_PRINT)
     mounts = layout(cfg)
-    mounts["phone_clamp_slider"].pop()
+    mounts["phone_vise_jaw_x"].pop()
     with pytest.raises(Rejected, match="missing or duplicate"):
         verify_machine(cfg, parts, mounts, DEFAULT_PRINT)
     mounts = layout(cfg)
@@ -279,14 +300,14 @@ def test_cli(tmp_path):
     runner = CliRunner()
     for args in (
         ["check"],
-        ["build", "--all", "--part", "phone_clamp"],
+        ["build", "--all", "--part", "phone_vise"],
         ["check", "--part", "missing"],
         ["build", "--all", "--process", DEFAULT_SHEET],
         ["check", "--all", "--process", "none"],
     ):
         assert runner.invoke(app, args).exit_code != 0
-    result = runner.invoke(app, ["check", "--part", "phone_clamp"])
-    assert result.exit_code == 0 and "phone_clamp_slider" in result.output
+    result = runner.invoke(app, ["check", "--part", "phone_vise"])
+    assert result.exit_code == 0 and "phone_vise_jaw_x" in result.output
     output = runner.invoke(app, ["build", "--part", "fan_mount", "--output", str(tmp_path)])
     assert output.exit_code == 0 and not (tmp_path / "twin").exists()
     assert (tmp_path / "manufacture" / "fan_mount" / "fan_mount.step").is_file()
@@ -299,7 +320,7 @@ def test_separate_measurement_profile(tmp_path):
     specs = shutil.copytree("specs", tmp_path / "sample profile")
     frame = specs / "machine_frame.yaml"
     frame.write_text(
-        frame.read_text(encoding="utf8").replace("matrix_67.yaml", "phone_standard_67.yaml"),
+        frame.read_text(encoding="utf8").replace("iphone_16_pro.yaml", "legacy_compact_16_9.yaml"),
         encoding="utf8",
     )
     process = specs / "processes.yaml"
@@ -313,19 +334,39 @@ def test_separate_measurement_profile(tmp_path):
     out = tmp_path / "sample order"
     spec = ["--specs", str(specs)]
     publish_to = [*spec, "--output", str(out)]
-    assert run.invoke(app, ["check", "--part", "phone_clamp_slider", *spec]).exit_code == 0
+    assert run.invoke(app, ["check", "--part", "phone_vise_jaw_x", *spec]).exit_code == 0
     assert run.invoke(app, ["coupon", *publish_to]).exit_code == 0
     doc = read(out / "manufacture" / "fit_test_coupon" / "manifest.json")
     assert "key width 5.72" in doc["notes"][-1]
-    result = run.invoke(
-        app, ["build", "--part", "phone_clamp_slider", "--export-twin", *publish_to]
-    )
+    result = run.invoke(app, ["build", "--part", "phone_vise_jaw_x", "--export-twin", *publish_to])
     assert result.exit_code == 0, result.output
-    assert read(out / "twin" / "manifest.json")["anchor_bindings"]["slot"]["phone_size_mm"] == [
-        76,
-        162,
-        8.6,
-    ]
-    assert (
-        "76 x 162" in read(out / "manufacture" / "phone_clamp_slider" / "manifest.json")["notes"][0]
-    )
+    spec = read(out / "twin" / "manifest.json")["anchor_bindings"]["slot"]
+    assert spec["stations"][0]["body_size_mm"] == [68, 138, 9.5]
+    assert spec["clamp_kinematics"]["phone_vise_jaw_x"]["coefficients"][0][0] == 0.5
+
+
+def test_v2_consumer(compiled):
+    job, root = compiled
+    doc = read(root / "twin" / "manifest.json")
+    slot = doc["anchor_bindings"]["slot"]
+    assert len({s["model_id"] for s in slot["stations"]}) == 4
+    assert not any(s["verified"] for s in slot["stations"])
+    rules = slot["clamp_kinematics"]
+    assert rules["min_mm"] == [66, 135, 7.4] and rules["max_mm"] == [80, 172, 10.5]
+    for size in [s["body_size_mm"] for s in slot["stations"]] + [rules["min_mm"], rules["max_mm"]]:
+        w, h, t = size
+        for key, expected in {
+            "phone_vise_base": [-w / 2, 0, 86],
+            "phone_vise_jaw_x": [w / 2, 0, 86],
+            "phone_vise_jaw_y": [0, 0, 86 - h],
+            "phone_center": [0, 4.5 + t / 2, 86 - h / 2],
+        }.items():
+            rule = rules[key]
+            actual = np.array(rule["offset_mm"]) + np.array(rule["coefficients"]) @ size
+            np.testing.assert_allclose(actual, expected, atol=1e-7)
+    assert sum("head_center_mm" in c for c in rules["hardware_local"]) == 5
+    optics = doc["optics"]
+    face = np.array(optics["hand_cam_mount_face_carriage_mm"])
+    np.testing.assert_allclose(face - optics["hand_carriage_mm"], [0, 23.6, 0])
+    assert face[1] == pytest.approx(-44.4)
+    assert face[1] == pytest.approx(job.parts["hand_cam_bracket"].solid.bounding_box().min.Z)

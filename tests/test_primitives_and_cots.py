@@ -51,7 +51,7 @@ def test_key_and_other_features(tools):
 
 
 def test_phone(cfg):
-    p = cfg.phone
+    p = cfg.phones["phones/matrix_67.yaml"]
     assert_solid(cots.phone_body(p), (72, 160, 8.2))
     zones = cots.phone_keepouts(p, cfg.features.pad_lift_mm)
     assert len(zones) == 5
@@ -59,7 +59,7 @@ def test_phone(cfg):
     assert_solid(zones["camera_bump"], (34, 40, 3.2))
     assert_solid(zones["button_0"], (5.5, 60, 8.2))
     assert_solid(zones["usb_c"], (14, 14, 26))
-    assert_solid(zones["air"], (48, 104, 4))
+    assert_solid(zones["air"], (48, 104, 4.5))
     assert zones["camera_bump"].bounding_box().min.Z == pytest.approx(-3.2)
     assert zones["usb_c"].bounding_box().min.Y == pytest.approx(-94)
     assert zones["button_0"].bounding_box().min.X == pytest.approx(36)

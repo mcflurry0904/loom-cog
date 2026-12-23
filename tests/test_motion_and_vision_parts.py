@@ -72,7 +72,7 @@ def test_z_stack(cfg, motion):
 
 def test_sentry_coverage(cfg):
     base, corner, stage = datums(cfg)
-    assert base[:2] == corner[:2] == (200, 66)
+    assert base[:2] == corner[:2] == (200, 80)
     assert stage[:2] == (200, -200)
     height = optics(cfg)["sentry_fov"].bounding_box().max.Z
     assert height == pytest.approx(460)

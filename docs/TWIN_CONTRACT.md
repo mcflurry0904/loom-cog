@@ -1,87 +1,58 @@
-# 数字孪生挂载契约（TWIN_CONTRACT）
+# Loom Cog 数字孪生挂载契约 2.0.0
 
-本文档定义 `loom-cog` 编译产物 `dist/twin/` 与同级仓库 `virtual-loom-3d`（Three.js 3D 舞台）之间的零侵入对接规范。
+入口为 `dist/twin/manifest.json`，压缩包为 `dist/twin.zip`。同一份 STEP 母体生成 16 个定制件 GLB。场景清单包含 9 种机架件、4 种滑车件和 3 种槽位件，共 57 个挂载实例。公差试片只进制造包。
 
-## 1. 解耦原则
+## 坐标与父节点
 
-- `virtual-loom-3d` **不依赖** Python `build123d` / OpenCascade，只通过只读目录（例如 `LOOM_COG_TWIN_DIR=../loom-cog/dist/twin`）及只读静态路由 `/api/cog/*` 加载 `manifest.json` 与 `.glb` 文件。
-- `loom-cog` 在本仓库内完成全部坐标换算、网格轻量化与材质标注，保证 `virtual-loom-3d` 侧用 Three.js `GLTFLoader` 加载后**零手动旋转、零手动缩放**即可严丝合缝扣在 2020 机架、Z 轴滑车和手机槽位上。
+所有数值均为 mm。顶点已将 CAD 的 `(x,y,z)` 变换成 Three.js 的 `(x,z,-y)`，机控平面 `(X,Y)` 对应场景 `(X,0,Y)`。保持 GLB 比例 1，加载后无需再次转轴。实例先绕本地原点应用 `rotation_deg`，再按父节点坐标系设置 `position_mm`。传给 Three.js 时将角度转为弧度。
 
-## 2. 坐标系换算规范（强制在导出阶段完成）
+| anchor | 父节点定位 | 子件 |
+|---|---|---|
+| frame | 行程左后角的台面点 [0,0,0] | 底板、风扇支架、立柱底座、臂架、相机座、电机座、张紧座、电控支架、线夹 |
+| carriage | 笔轴与 X 导轨高度的交点，机控位置加 [0,146,0] | 背板、电磁铁座、手眼支架、线束固定座 |
+| slot | 80 × 172 最大手机包络在底板上的投影中心 | 每槽一个基座、一个 X 压板和一个 Y 压块 |
 
-- **`loom-cog` 源坐标系（`build123d`）**：右手系 **Z-up**，单位 `mm`（`+X` 向右，`+Y` 向后/屏幕上方，`+Z` 向上）。
-- **数字孪生坐标系（Three.js / `virtual-loom-3d`）**：右手系 **Y-up**，单位 `mm`（按 `virtual-loom-3d` 实际场景单位保持一致；在 `manifest.json` 中显式声明 `unit: "mm"` 与 `up_axis: "Y"`）。
-- **标准变换矩阵（绕 X 轴旋转 -90°）**：
-  - `x_three = x_cog`
-  - `y_three = z_cog`
-  - `z_three = -y_cog`
-- 导出每个 `.glb` 时，必须先将零件几何以该变换转换至 Y-up，并把其局部原点对齐到声明的锚点基准面。
+`anchor_bindings.slot.stations` 以 `slot_id` 关联实例，含 `model_id`、`verified`、`body_size_mm` 和位姿。机顶向后，对应局部 −Z，USB 端向前。两排中心 Z 为 86、314，每排 X 为 41、147、253、359。槽心在台面上，场景 Y 为 0。第一排底边 Z=172，第二排 Z=400。此版改变了 v1 的槽心、间距与抬高基准。导入端应以本清单重建父节点。
 
-## 3. 三类物理挂载锚点（`anchor`）
+## 单槽运动学
 
-| `anchor` 值 | 对应 `virtual-loom-3d` 场景节点 | 局部原点基准 | 典型零件 |
-| :--- | :--- | :--- | :--- |
-| `frame` | 静态机架根节点（不动） | 整机底脚中心或工作台 `(0, 0, 0)` 基准 | `deck_plate`、`fan_mount`、`mast_base_gusset`、`boom_corner_brace`、`sentry_cam_mount`、`nema17_corner_mount`、`idler_corner_mount`、`control_box_bracket`、`cable_clip_2020` |
-| `carriage` | Z 轴滑车移动节点（随 60Hz `state_tick` 移动） | Z 轴压头中心轴与 X 梁安装面交点 | `z_carriage_plate`、`solenoid_mount`、`hand_cam_bracket`、`umbilical_anchor` |
-| `slot` | 单个手机槽位局部节点（随槽位位姿与拖歪偏角联动） | 单台手机底面中心 `(0, 0, 0)` | `phone_clamp`（固定基准角块 + 滑移锁紧压块） |
+取 `anchor_bindings.slot.clamp_kinematics`。输入 `body_size_mm=[W,H,T]`，闭合范围分别为 66–80、135–172、7.4–10.5。矩阵按行保存，平移为 `offset_mm + coefficients @ body_size_mm`。结果是**完整的槽内局部位置**。静态预览可以直接使用各实例预先计算的 `position_mm`。运行时换机则覆盖该属性，只计算一次。
 
-## 4. `dist/twin/manifest.json` Schema
+| 字段 | 闭合的 [X,Y,Z] | 完全松开 |
+|---|---|---|
+| `phone_vise_base` | [−W/2, 0, 86] | 保持 |
+| `phone_vise_jaw_x` | [W/2, 0, 86] | [81.5−W/2, 0, 86] |
+| `phone_vise_jaw_y` | [0, 0, 86−H] | [0, 0, −88] |
+| `phone_center` | [0, 4.5+T/2, 86−H/2] | 保持至取走 |
 
-```json
-{
-  "schema_version": "1.0.0",
-  "generated_by": "loom-cog",
-  "process": "taobao_mjf_pa12",
-  "unit": "mm",
-  "up_axis": "Y",
-  "parts": [
-    {
-      "part_id": "phone_clamp_base",
-      "display_name": "手机夹具固定基准角块",
-      "glb_path": "phone_clamp_base.glb",
-      "anchor": "slot",
-      "instances": [
-        {
-          "instance_id": "phone_clamp_base_default",
-          "position_mm": [0.0, 0.0, 0.0],
-          "rotation_deg": [0.0, 0.0, 0.0]
-        }
-      ],
-      "material_hint": {
-        "preset": "matte_pa12_black",
-        "base_color_hex": "#2B2F36",
-        "roughness": 0.85,
-        "metalness": 0.05
-      },
-      "bbox_mm": {
-        "min": [-45.0, -3.0, -88.0],
-        "max": [45.0, 12.0, 88.0]
-      },
-      "triangle_count": 1840
-    }
-  ]
+```js
+function placeSlot(node, phone, parts, rules, size, release = 0) {
+  if (size.length !== 3 || size.some((n, i) =>
+    !Number.isFinite(n) || n < rules.min_mm[i] || n > rules.max_mm[i])) {
+    throw new RangeError("body_size_mm")
+  }
+  const point = rule => rule.coefficients.map((row, i) =>
+    row.reduce((sum, c, j) => sum + c * size[j], rule.offset_mm[i]))
+  const mix = Math.max(0, Math.min(1, release))
+  for (const id of ["phone_vise_base", "phone_vise_jaw_x", "phone_vise_jaw_y"]) {
+    const a = point(rules[id])
+    const b = point(rules.fully_open[id] ?? rules[id])
+    node.add(parts[id])
+    parts[id].position.set(...a.map((v, i) => v + mix * (b[i] - v)))
+  }
+  node.add(phone)
+  phone.position.set(...point(rules.phone_center))
 }
 ```
 
-## 5. 网格轻量化与白底工程风视觉约束
+`node` 为已按 station 定位的独立槽位组，`phone` 的原点在机身几何中心。缩小机宽时，现实中须手调底座横移量后锁紧，夹紧时左靠山固定。机身中心始终与槽心同 X，尺寸变化只沿底边往机顶延伸。夹持点以硅胶面为零，模型取未压缩值。厚度只改变机身高度和落笔行程。
 
-- 单个 `.glb` 零件三角面数建议控制在 `15,000` 以内（复杂多孔底板可放宽至 `50,000`），确保 8 槽位全挂载时 Three.js 渲染帧率不掉帧。
-- 材质配色严格对齐 `virtual-loom-3d` 白底工程风：PA12 尼龙采用哑光炭灰 `#2B2F36`（避免纯死黑丢轮廓），FR4 哑光底板 `#374151`，金属标准件保持哑光银灰 `#9CA3AF`，绝不使用发光材质或高饱和霓虹色。
+`hardware_local` 各项的 `parent_part_id` 指向同槽定制件。按父件原点使用 `bbox_center_mm`、`bbox_size_mm` 放置硅胶等外购件。滚花件另给 `head_center_mm`、`diameter_mm`、`head_depth_mm`、`screw_axis`、`shaft_length_mm`。轴向从头部指向螺杆。X 手轮留在基座，埋母随 X 压板，顶部手轮随 Y 压块。全松时还应对五金局部位置加上 `fully_open_hardware_delta_mm` 中对应父件及五金名称的向量。X 丝杆与挡圈退至轴向止点，Y 手轮上升一个螺距。外购件精确包络可查 `dist/review/assembly_reference.step`。
 
-## 6. 八槽实装约定
+## 光学、限位与验证
 
-本次按上游 `67670d3` 的 `config/presets/matrix_8.yaml` 核对。机器指令平面点 `(x,y)` 先进入 CAD `(x,−y,0)`，再随实体变换为场景点 `(x,0,y)`。GLB 内已烘焙转轴。此项目按毫米使用 GLB 顶点，加载后不再转轴或转换米制。
+`optics.hand_carriage_mm` 是镜头前端中心。相机背面中心直接贴在 `optics.hand_cam_mount_face_carriage_mm` 指定的托架下表面，两个点同 X、Z，Y 差为镜筒 22 加 PCB 1.6。轴线上有线束窗口，安装面位置由成品下平面向轴线投影得出。哨兵镜头 `optics.sentry_frame_mm` 取 [200,460,200]。相机对焦、遮挡、畸变和实机笔尖映射仍需标定。
 
-清单的 `anchor_bindings` 指定父节点。实例先绕自身原点应用 `rotation_deg` 的 Y 分量，再平移 `position_mm`，最后由父节点带动。Three.js 旋转 API 需要将度转换成弧度。不要把同一位移加两次。
+跨槽移动采用收笔姿态，笔尖距台面 21.9。逐台触屏名义下降量为 17.4−T。执行器与笔头必须具备相应限程或压缩顺应能力，混装前逐台试触。
 
-| 父节点 | 定位方式 | 本次实装 |
-|---|---|---|
-| `frame` | 台面顶面，行程左后角 | 原点 [0, 0, 0]。板顶面在 Y = 0，脚底标高 −120 |
-| `carriage` | 笔轴与 X 导轨高度相交处 | 机控平面位置 [x, 0, y] 加 `offset_from_state_tick_mm` = [0, 146, 0]。若现有父节点已处于该标高，直接挂接。笔尖伸缩不移动背板 |
-| `slot` | 单机背面中心，随手机偏航 | 由实例的 `slot_id` 查 `stations[].instance_id`，初始为 [x, 4, y]，偏航为机控角的相反数 |
-
-`phone_01` 至 `phone_04` 的场景 Z 为 100，`phone_05` 至 `phone_08` 为 280，每排 X 为 56、146、236、326。默认偏航均为 0°。若重用上游机身几何中心节点，先同步抬高手机 4 mm，使机身中心标高为 8.1，再在该节点下按 `offset_from_lifted_mesh_mm` = [0, −4.1, 0] 设置锚点。此法和直接建背面锚点二选一。
-
-实物改动须由消费端同步。原理想化板件、支架应隐藏。手眼光窗位置见 `optics.hand_carriage_mm`，相对滑车约 [0, −68, 45.02]。哨兵光窗 `optics.sentry_frame_mm` 为 [200, 460, 200]，实物横臂中心比视频提高至台面上方 524 mm。视场及笔尖映射须重新标定。六台风扇、实物滑块和带轮属于外购件，未随定制 GLB 重复发布。可参考 `dist/review/assembly_reference.step` 核对位置。
-
-`bbox_mm` 为变换后、实例化前的局部解析外包框。每个 GLB 经 trimesh 回读，按六个边界逐项和解析包络比较，绝对容差 0.00005 mm、相对容差 0。网格使用 float32，实际最大差值写入每件的 `max_bound_error_mm`。测试还对照非对称件质心，避免包络尺寸相同却朝向相反。这里验证发布文件与矩阵，未改动上游服务或安装路由。
+每个 GLB 经 trimesh 回读，`bbox_mm` 与 Y-up 解析包络六个边界的绝对误差上限为 0.00005 mm。测试另核对封闭性、体积、质心方向和全部世界位姿。板下风扇、型材及电机属外购件。本仓库只交付挂载数据，未改动消费端。

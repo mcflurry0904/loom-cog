@@ -53,7 +53,7 @@ uv pip install --python .venv\Scripts\python.exe -c requirements-win-py312.txt -
 loom-cog validate-specs
 loom-cog inspect-video
 loom-cog coupon --process taobao_mjf_pa12
-loom-cog check --part phone_clamp
+loom-cog check --part phone_vise
 loom-cog build --part z_head_carriage --export-twin
 loom-cog check --all
 loom-cog build --all --process taobao_mjf_pa12 --export-twin
@@ -62,6 +62,12 @@ loom-cog build --all --process taobao_mjf_pa12 --export-twin
 - 仅手动复核视频时需要本机 ffmpeg 和原片。抽帧索引在 `workspace/video_frames/index.json`。缺片时提示并正常退出。见[影像分析](reports/video_analysis.md)。
 - `--part` 接受单件 ID 或套件名。选件默认输出到 `dist/selected/<ID>/`。可用 `--output` 指定独立目录。单件检查只验证本件，整机发布需跑 `--all`。
 - 试片单独编译到 `dist/manufacture/fit_test_coupon/`。首单用与批量相同的工艺。用实物更新 `specs/cots.yaml`、`specs/phones/`、`specs/processes.yaml` 后重新全量编译，确保询价包也已更新。外购预算假设在 `specs/purchasing.yaml`。
+
+### 八槽混装与手拧虎钳
+
+每槽复用 `phone_vise_base`、`phone_vise_jaw_x` 和 `phone_vise_jaw_y`。机身宽 66–80、长 135–172、厚 7.4–10.5 mm，背摄突出不超过 4 mm。尺寸符合还需核对键位、镜组、底边接口和散热区。四款样机为标称档案。旧版两份 6.7 英寸模板留作历史比对，其右键禁区与上侧压垫相交，不能直接套用。
+
+换宽度时用底座三颗手拧件将左靠面设在槽心左侧半个机宽。锁住底座后贴左靠底、拧 X 丝杆、滑动并锁住顶压块。六个托点将背面抬高 4.5 mm，中央悬空。下料、手轮安装顺序、线束和按厚度限程详见[装配手册](dist/manufacture/ASSEMBLY_GUIDE.md)。
 
 ### 试片与实测数据
 
@@ -76,7 +82,7 @@ loom-cog check --specs workspace\sample-01 --all
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1 -SpecRoot workspace\sample-01 -OutputRoot workspace\sample-01-out
 ```
 
-`build` 也接受 `--specs` 和 `--output`。脚本从仓库根解析相对路径，先按仓库基准运行回归测试，再用指定批次校验、编译并审核实际产物。每个批次单独设输出目录，避免新价格和旧询价单混用。若更换手机，将机型 YAML 放进该批次的 `phones/`，在 `machine_frame.yaml` 的 `default_phone_spec` 选择。一次整机编译使用同一机型模板。
+`build` 也接受 `--specs` 和 `--output`。脚本从仓库根解析相对路径，先按仓库基准运行回归测试，再用指定批次校验、编译并审核实际产物。每个批次单独设输出目录，避免新价格和旧询价单混用。若更换手机，将机型 YAML 放进该批次的 `phones/`，在 `machine_frame.yaml` 的每行槽位上设置 `phone_spec`。未填写时使用 `default_phone_spec`。每台手机的禁区由自身档案给出，选定新机型后请跑整机检查。
 
 ### 全量输出与下单顺序
 
@@ -86,7 +92,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1 -SpecRoot w
 | 2 | [公差试片](dist/orders/00_coupon.zip) | 首单只打这一件，试插 M3/M4/M5、螺母和防转键 |
 | 3 | [整机图](dist/review/assembly.png) · [参考装配 STEP](dist/review/assembly_reference.step) | 检查台面、头部和槽位关系，含简化外购包络，仅供装配参考 |
 | 4 | [结构件](dist/orders/01_print.zip) · [底板](dist/orders/02_sheet.zip) | 校准后分开询价，先试一槽和执行头。按各自 ORDER.txt 数量核对，避免 STEP 与 3MF 重复计件 |
-| 5 | [挂载包](dist/twin.zip) · [场景清单](dist/twin/manifest.json) | 使用 [Three.js 锚点约定](docs/TWIN_CONTRACT.md)，按矩阵八槽预设装载 |
+| 5 | [挂载包](dist/twin.zip) · [场景清单](dist/twin/manifest.json) | 使用 [Three.js 锚点约定](docs/TWIN_CONTRACT.md)，按 v2 槽心和机身尺寸装载 |
 
 实测前请保留 `verified: false`。制造文件和整机图均由本地命令生成，Git 只保存源码、规格与[本次验收记录](reports/final_summary.md)。
 

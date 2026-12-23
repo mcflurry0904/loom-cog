@@ -43,7 +43,7 @@ def _setting_out(job: Build) -> str:
             f"- 电控箱底到桌面 {limits['controller to bench']:.2f}。四只脚座均需接触桌面。",
             f"- 滑块全开与邻槽的保守余量至少 {gap:.2f}。两槽相邻试装，松夹时先松螺钉再移动。",
             f"- X 滑块到导轨末端最小余量 {limits['X guide end margin']:.2f}，Y 滑块为 {min(limits['Y guide 0 end margin'], limits['Y guide 1 end margin']):.2f}。限位、止动件和减速距离另行实测。",
-            f"- 背板到两端座至少 {min(limits['plate to bridge 0'], limits['plate to bridge 1']):.2f}，X 梁到后立柱仅 {limits['beam to mast']:.2f}。装角码、压条、线束后再次手推全程检查。",
+            f"- 背板到两端座至少 {min(limits['plate to bridge 0'], limits['plate to bridge 1']):.2f}，X 梁到后立柱 {limits['beam to mast']:.2f}。装角码、压条、线束后再次手推全程检查。",
         ]
     )
     return "\n".join(rows) + "\n\n"
@@ -85,13 +85,14 @@ def guide(job: Build) -> str:
 
 1. 柱心 X 为 {m.rails_mm.left:g}/{m.rails_mm.right:g}，机控 Y 为 {m.rails_mm.back:g}/{m.rails_mm.front:g}。按下料表预埋 T 母，角码连接下、中、上三层，梁中心高依次为 {z.lower_rail_center_z - z.deck_top_z:g}、{z.mid_rail_center_z - z.deck_top_z:g}、{z.upper_gantry_rail_z - z.deck_top_z:g}。校对两条对角线和四脚共面，再交叉紧固。
 2. 六台风扇中心按 {"、".join(f"({x:g}, {-y:g})" for x, y in fans(cfg))} 排列。每排在中心前后各 {c.cooling_fan_120.hole_pitch_mm / 2:g} 处装横梁。每台用两根 fan_mount，先锁每根内侧两颗 M5。将硅胶环贴入端部凹位，风扇向上送风，用四颗 M4 穿过风扇和支座锁入梁槽。转动叶轮检查净空。
-3. 中层横档接两根纵托梁。六处垫 3 mm 硬隔套再装底板，先留出夹具下方螺母的扳手空间。对照第 3 节提前穿好线、试装夹具，最后用六颗 M5 均匀锁板。加载后复测板中央挠度。
+3. 中层横档接两根纵托梁，在 Y={cfg.frame.deck_plate.stiffener_y_mm:g} 加一根 2020 中梁，端部用内连接锁到两纵梁。两侧六处和中梁四处各垫 3 mm 硬隔套，预埋 T 母。对照第 3 节提前穿线并装反向法兰母，用十颗 M5 均匀锁板。加载后复测板中央挠度与敲击振动。
 
 ## 3　手机与走线
 
-1. 槽位为 {slots}。固定件在左后，滑块在右前。两边各两颗 M4 从上穿过安装耳和底板，板下用平垫及防松母。先定位固定侧，滑块留松。
-2. 每件两处底托、两处侧挡、一处端挡均裁贴 {c.silicone_pad.thickness_mm:g} 厚硅胶。手机背面标高 {f.pad_lift_mm:g}。先单槽实插向背面转折的 USB-C 弯头，再放入手机。每根线下穿并固定在静止梁，避开风扇和运动件。
-3. 贴靠左后基准，调右前压块。确认四点均接触、镜头不承重、侧键可自由回弹、屏幕无压迫，再逐步锁紧。逐台记录玻璃面高度。
+1. 各槽最大外廓中心为 {slots}，底边在中心前方 {-cfg.vise.bottom:g}。头朝后，USB 口朝前。仅使用实测通过按键、镜头、充电及散热避让检查的机型。左右壁仅在距底 12–24 和 114–126 处高出背面。按采购表给每槽两侧、底部、顶部及六个托点裁贴厚 {c.silicone_pad.thickness_mm:g} 的硅胶，贴后背面标高 {f.pad_lift_mm:g}。
+2. 将 M4 六角螺母从 X 压板右侧嵌入。两根带头光销从右往左穿过压板，试滑后只在底座固定端胶固，销帽内面距左硅胶面 86。手轮从左侧垫上 Ø8 平垫穿过轴座。在轴座右侧装 M4 推入式防脱挡圈，预留 {cfg.processes[job.process].clearance_normal_mm:g} 轴向游隙，再旋入压板内的金属母。检查闭合时伸出螺杆和开到 {cfg.vise.open_x_mm:g} 时的啮合长度。清粉并配锉埋槽，切勿在塑料上攻细牙。
+3. 底座三颗及顶部一颗均从上装入手拧螺钉，法兰母的六角端从下卡进 FR4 长槽，法兰贴紧板底。Y 压块下方两键嵌入两条平行导槽。换机型先松底座三颗，按宽 W 把左硅胶靠面放在槽心左侧 W/2，三颗手拧锁定。宽度相同可保留该基准。
+4. 逆转 X 手轮使压板外移，Y 手轮松一圈后退开压块。手机贴左靠底，先接好向背面下弯的 USB-C，线缆穿板后绑到静止梁。轻转 X 手轮至侧垫贴合，推 Y 块贴顶后拧紧上方滚花头。只需消除游隙，核对六处承托、侧键回弹、镜头悬空、走线与风道。逐台记录玻璃高度。
 
 ## 4　CoreXY 与执行头
 
@@ -99,8 +100,8 @@ def guide(job: Build) -> str:
 2. 后驱动座和前张紧座均从侧梁外面安装，先在每对 M5 与侧梁间垫 {c.y_bridge.spacer_mm:g} 隔套，再装电机。左后座与两前座选距台肩 {levels[0]:g} 的一排，右后座用 {levels[1]:g} 一排。皮带中心相对 X 梁为 ±{m.motion.belt_half_pitch_mm:g}。前端双层惰轮在槽中先居中，为张紧留余量。
    M5 × {idler.axle_length_mm:g} 轴由下穿过角座，往上依次装 {idler.washer_thickness_mm:g} 平垫、{stack.base:g} 隔套、下惰轮、{stack.between:g} 隔套、上惰轮、{idler.top_shim_mm:g} 内圈垫和锁母。按实测轴承内圈高度选隔套和薄垫片。左右两组对准同一层的带中心，检查紧固后两轮均能独立旋转。
 3. z_carriage_plate 以四颗 M3 对上 MGN12H。两根金属齿形压条接 GT2，按所购 CoreXY 端组绕带图分层穿带。确认齿面、包角和导轮共面，交替张紧再锁轴。检查对角移动无蹭带和偏斜。
-4. 将电磁铁装入 solenoid_mount，再把座对锁在背板下端。经中央窗口调背孔高度。断电先手动核对全行程。模型笔尖回位高 {guide_height(cfg) + h.screen_z + c.solenoid_actuator.stroke_mm:.2f}，落下高 {guide_height(cfg) + h.screen_z:.2f}，实机从抬高端逐步试触，验证回位和软头变形。
-5. 手眼板经绝缘隔柱装在 hand_cam_bracket 下方，镜头朝下。先接线再将支架装在背板前面。线束穿 umbilical_anchor 双孔并留服务弯。光心相对笔轴向前 {-h.light[1]:.2f}，台面上方 {m.motion.hand_height_above_deck_mm:g}。用目标点标定偏移，笔尖位于保护视锥外，不能沿用视频像素标定。
+4. 将电磁铁装入 solenoid_mount，再把座对锁在背板下端。经中央窗口调背孔高度。断电先手动核对全行程。模型笔尖回位高 {guide_height(cfg) + h.screen_z + c.solenoid_actuator.stroke_mm:.2f}，落下高 {guide_height(cfg) + h.screen_z:.2f}，实机从抬高端逐步试触，验证回位和软头变形。跨机时必须先完全回位。对厚度 T 的手机，名义触屏行程为 {c.solenoid_actuator.stroke_mm + cfg.vise.min_thickness_mm:g} − T。使用有可控限程或足够顺应行程的限力软头，禁止混装时一律用满行程硬压。
+5. 手眼板背面直接贴住 hand_cam_bracket 底面，绝缘垫置于外侧，先核对背面元件均落在避空窗内，镜头朝下。先接线再将支架装在背板前面。线束穿 umbilical_anchor 双孔并留服务弯。光心相对笔轴向前 {-h.light[1]:.2f}，台面上方 {m.motion.hand_height_above_deck_mm:g}。用目标点标定偏移，笔尖位于保护视锥外，不能沿用视频像素标定。
 
 ## 5　高空相机、电控与验机
 

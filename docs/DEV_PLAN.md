@@ -12,7 +12,7 @@
   - 完成 `checks/`（水密、零干涉、对齐、DFM 估价）、`exporters/drawing.py` 与 `parts/fit_test_coupon.py`。
   - 门禁：`tests/test_checks_and_coupon.py` + `loom-cog coupon`。
 - **Milestone 3：工作台承载与手机夹具子系统（P1 + P2）**
-  - 完成 `phone_clamp`、`deck_plate`（含 `.dxf` 导出）、`fan_mount`。
+  - 完成手机夹具（现为 `phone_vise` 三件套）、`deck_plate`（含 `.dxf` 导出）、`fan_mount`。
   - 门禁：`tests/test_deck_and_clamp.py`（严格验证手机五大禁区零干涉）。
 - **Milestone 4：Z 轴执行头、哨兵悬臂与骨架电控套件（P3 + P4 + P5）**
   - 完成 `z_head_carriage`、`sentry_boom_kit`、`gantry_and_enclosure_kit` 全部可制造子零件。

@@ -35,6 +35,8 @@ def _color(key: str, job: Build) -> RGB:
         return DARK
     if key.startswith("phone_") and key.endswith("_body"):
         return PHONE
+    if key.endswith("_knob"):
+        return ACCENT
     if key in ("coil", "stroke", "hand", "sentry"):
         return ACCENT
     if key in job.parts or any(key == m.name for mounts in job.placements.values() for m in mounts):
@@ -136,7 +138,6 @@ def review(folder: Path, job: Build) -> None:
 
     panel(list(job.scene), (0.025, 0.102, 0.62, 0.80), (0.85, -1.32, 0.85), 2100)
     head = [*GROUPS["z_head_carriage"], "hand", "coil", "stroke", "MGN12H", "GT2 -1", "GT2 1"]
-    head.extend(k for k in job.scene if k.startswith("hand_cam_bracket_spacer"))
     panel(head, (0.655, 0.525, 0.31, 0.35), (0.84, -1.2, 0.4), 1000)
     cell = [k for k in job.scene if "phone_01" in k]
     panel(cell, (0.655, 0.11, 0.31, 0.34), (1.6, -0.72, 0.95), 1000)
@@ -148,7 +149,9 @@ def review(folder: Path, job: Build) -> None:
         fig.text(0.04 if n == "01" else 0.66, y, f"{n}    {text}", size=9, weight="bold", color=DIM)
     fig.text(0.04, 0.047, "TEAL    Fabricated brackets", weight="bold", color=DIM, size=10)
     fig.text(0.29, 0.047, "GREY    Stock & deck", weight="bold", color=INK, size=10)
-    fig.text(0.50, 0.047, "AMBER    Cameras & actuator", weight="bold", color="#9C5608", size=10)
+    fig.text(
+        0.50, 0.047, "AMBER    Optics, actuator & knobs", weight="bold", color="#9C5608", size=10
+    )
     fig.text(
         0.965,
         0.047,

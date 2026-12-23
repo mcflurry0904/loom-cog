@@ -98,11 +98,42 @@ features:
   fillet_mm: 1.6
   clamp_floor_mm: 2.5
   lug_mm: 4.0
-  pad_lift_mm: 4.0
+  pad_lift_mm: 4.5
   countersink_angle_deg: 90.0
-  clamp_travel_mm: 4.0
   faceplate_mm: 4.0
   heavy_plate_mm: 6.0
   tie_width_mm: 3.2
   tie_length_mm: 8.0
   tensioner_travel_mm: 8.0
+
+vise:
+  min_width_mm: 66.0
+  max_width_mm: 80.0
+  min_height_mm: 135.0
+  max_height_mm: 172.0
+  min_thickness_mm: 7.4
+  max_thickness_mm: 10.5
+  bump_limit_mm: 4.0
+  open_x_mm: 81.5
+  open_y_mm: 174.0
+  ceiling_mm: 11.5
+  rail_mm: 4.5
+  left_rail_mm: 10.5
+  web_mm: 4.0
+  ear_mm: 9.0
+  top_ear_mm: 3.5
+  ear_length_mm: 14.0
+  pad_height_mm: 4.0
+  post_mm: 7.0
+  post_x_mm: 53.0
+  bridge_depth_mm: 25.2
+  bridge_web_mm: 6.0
+  drive_from_edge_mm: 12.6
+  guide_spacing_mm: 16.6
+  shoe_width_mm: 9.0
+  y_lock_mm: 12.0
+  y_floor_mm: 5.5
+  y_key_mm: 4.0
+  y_key_pitch_mm: 26.0
+  y_sole_width_mm: 34.0
+  y_sole_depth_mm: 20.0

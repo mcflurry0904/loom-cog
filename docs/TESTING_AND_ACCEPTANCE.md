@@ -14,7 +14,7 @@
 - `tests/test_specs_and_video.py`：YAML 规格校验、未实测项提取、视频抽帧器在无视频文件时的优雅降级。
 - `tests/test_primitives_and_cots.py`：全部机械原语与 COTS 禁区包络体的几何尺寸与体积断言。
 - `tests/test_checks_and_coupon.py`：故意构造干涉实体验证拦截器必报错；公差试片端到端导出 STEP/3MF/PNG 验证。
-- `tests/test_deck_and_clamp.py`：手机夹具（多机型参数化）与多孔底板、风扇挂架的零干涉与 DXF 合法性校验。
+- `tests/test_deck_and_vise.py`：手拧虎钳（四机型与尺寸边界、夹紧与松开）与多孔底板、风扇挂架的零干涉与 DXF 合法性校验。
 - `tests/test_motion_and_vision_parts.py`：Z 轴执行头组件（含 `hand` 相机 FOV 校验）、哨兵悬臂加强套件、龙门与电控箱套件全量物理门禁。
 - `tests/test_exporters_and_e2e.py`：整机装配校验、`dist/manufacture/`（STEP/DXF/BOM/装配手册/PNG）与 `dist/twin/`（GLB 回读与坐标断言）端到端测试。
 

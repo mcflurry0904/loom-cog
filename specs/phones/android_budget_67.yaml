@@ -1,0 +1,39 @@
+# 标称测试样机。镜组、按键区及插头为设计包络，装机前按实物复测。
+phone:
+  model_id: android_budget_67
+  display_name: android budget 67
+  verified: false
+  verify_before_order: true
+  source: nominal
+  body:
+    width_mm: 76.5
+    height_mm: 168.0
+    thickness_mm: 8.9
+    corner_radius_mm: 5.0
+  screen_keepout:
+    margin_left_mm: 2.6
+    margin_right_mm: 2.6
+    margin_top_mm: 3.2
+    margin_bottom_mm: 7.8
+    clearance_above_glass_mm: 15.0
+  camera_bump_keepout:
+    from_left_mm: 5.0
+    from_top_mm: 5.0
+    width_mm: 33.0
+    height_mm: 48.0
+    protrusion_mm: 3.2
+  side_buttons_keepout:
+  - side: right
+    from_bottom_mm: 66.0
+    length_mm: 43.0
+    protrusion_mm: 1.5
+    extra_clearance_mm: 4.0
+  usb_port_keepout:
+    offset_from_center_x_mm: 0.0
+    plug_width_mm: 14.0
+    plug_thickness_mm: 8.0
+    elbow_reach_mm: 14.0
+    plug_and_bend_length_mm: 32.0
+  thermal_vent_zone:
+    margin_x_mm: 12.0
+    margin_y_mm: 28.0

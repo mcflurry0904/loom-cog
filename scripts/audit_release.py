@@ -132,8 +132,28 @@ def audit(root, specs=SPECS):
         "SKU list",
     )
     demand(
-        scene["up_axis"] == "Y" and scene["unit"] == "mm" and scene["schema_version"] == "1.0.0",
+        scene["up_axis"] == "Y" and scene["unit"] == "mm" and scene["schema_version"] == "2.0.0",
         "axes",
+    )
+    slot = scene["anchor_bindings"]["slot"]
+    rules = slot["clamp_kinematics"]
+    sizes = {s["slot_id"]: s["body_size_mm"] for s in slot["stations"]}
+    demand(len(sizes) == 8 and len(set(tuple(s) for s in sizes.values())) >= 1, "slot sizes")
+    for part in scene["parts"]:
+        if part["anchor"] != "slot":
+            continue
+        rule = rules[part["part_id"]]
+        for obj in part["instances"]:
+            point = (
+                np.array(rule["offset_mm"]) + np.array(rule["coefficients"]) @ sizes[obj["slot_id"]]
+            )
+            demand(np.allclose(point, obj["position_mm"], atol=1e-6, rtol=0), "vise kinematics")
+    cam = cfg.cots.hand_camera_uvc
+    offset = np.array(scene["optics"]["hand_cam_mount_face_carriage_mm"]) - np.array(
+        scene["optics"]["hand_carriage_mm"]
+    )
+    demand(
+        np.allclose(offset, [0, cam.lens_protrusion_mm + cam.pcb_thickness_mm, 0]), "camera seating"
     )
     demand({p["part_id"] for p in scene["parts"]} == installed.keys(), "GLB index")
     demand(
@@ -142,6 +162,11 @@ def audit(root, specs=SPECS):
     )
     details = read(factory / "assembly.json")
     assembly = details["checks"]
+    demand(
+        assembly["travel_mm"]["rear clearance"] >= 12
+        and assembly["travel_mm"]["vise max Z"] <= 11.500001,
+        "swept clearances",
+    )
     reference = details["reference_pose"]
     with Image.open(root / "review" / "assembly.png") as im:
         im.verify()

@@ -4,7 +4,7 @@ source: nominal_budget_scenario
 extrusion_cny_per_m: 16.0
 lines:
   - {name: "2020 连接包（角码、内连接、端盖及 4 只柱底脚座总成）", count: 1, unit_cny: 80.0}
-  - {name: "M3/M4/M5 五金、T 母、隔套、硅胶垫及扎带（见下表展开）", count: 1, unit_cny: 85.0}
+  - {name: "通用 M3/M4/M5 五金（不含虎钳）、T 母、隔套、硅胶垫及扎带（见下表展开）", count: 1, unit_cny: 85.0}
   - {name: "MGN12 导轨配 MGN12H 滑块（X 一套，Y 两套）", count: 3, unit_cny: 60.0}
   - {name: "CoreXY 横梁端座含转向轮（按图核实配套）", count: 2, unit_cny: 45.0}
   - {name: "42 步进电机 40 mm 机身", count: 2, unit_cny: 35.0}
@@ -16,3 +16,4 @@ lines:
   - {name: "成套电控箱（含控制、驱动、电源、开关、限位与急停）", count: 1, unit_cny: 300.0}
   - {name: "向背面出线 USB-C 弯头线", count: 8, unit_cny: 12.0}
   - {name: "带供电 USB 集线器、线束、拖链", count: 1, unit_cny: 180.0}
+  - {name: "单槽虎钳五金包（手拧件、法兰母、双导销、平垫及硅胶）", count: 8, unit_cny: 12.0}

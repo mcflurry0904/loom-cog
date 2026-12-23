@@ -9,13 +9,13 @@ from .deck_plate import deck_plate
 from .fan_mount import fan_mount
 from .fit_test_coupon import fit_test_coupon
 from .gantry_and_enclosure_kit import gantry_and_enclosure_kit
-from .phone_clamp import phone_clamp
+from .phone_vise import phone_vise
 from .sentry_boom_kit import sentry_boom_kit
 from .z_head_carriage import z_head_carriage
 
 GROUPS: dict[str, tuple[str, ...]] = {
     "fit_test_coupon": ("fit_test_coupon",),
-    "phone_clamp": ("phone_clamp_base", "phone_clamp_slider"),
+    "phone_vise": ("phone_vise_base", "phone_vise_jaw_x", "phone_vise_jaw_y"),
     "deck_plate": ("deck_plate",),
     "fan_mount": ("fan_mount",),
     "z_head_carriage": (
@@ -44,7 +44,7 @@ def catalogue(
         raise ValueError("sheet process requires --part deck_plate")
     builders: dict[str, Callable[[], list[PartArtifact]]] = {
         "fit_test_coupon": lambda: [fit_test_coupon(cfg, process)],
-        "phone_clamp": lambda: list(phone_clamp(cfg, process)),
+        "phone_vise": lambda: list(phone_vise(cfg, process)),
         "deck_plate": lambda: [deck_plate(cfg, process if sheet_only else DEFAULT_SHEET)],
         "fan_mount": lambda: [fan_mount(cfg, process)],
         "z_head_carriage": lambda: z_head_carriage(cfg, process),

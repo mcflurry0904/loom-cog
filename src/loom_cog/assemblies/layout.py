@@ -1,7 +1,7 @@
 """Mounting transforms shared by physical verification, quantities and GLB instances.
 
-Static coordinates are relative to the deck surface. A slot follows the phone's
-back centre. The moving head is expressed at X-guide height on the stylus axis.
+Static coordinates are relative to the deck surface. A slot is centred on the largest
+phone footprint, on the deck. The moving head is expressed at X-guide height on the stylus axis.
 """
 
 from dataclasses import dataclass
@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import build123d as b
 
 from loom_cog.parts.gantry_and_enclosure_kit import drive_levels
+from loom_cog.parts.phone_vise import offsets
 from loom_cog.parts.sentry_boom_kit import datums
 from loom_cog.primitives import XY, Point, at
 from loom_cog.specs import Specs
@@ -34,8 +35,7 @@ Layout = dict[str, list[Mount]]
 
 def stations(cfg: Specs) -> dict[str, Mount]:
     return {
-        s.slot_id: Mount(s.slot_id, (*s.xy, cfg.features.pad_lift_mm), -s.yaw_deg)
-        for s in cfg.frame.phone_slots.layout
+        s.slot_id: Mount(s.slot_id, (*s.xy, 0), -s.yaw_deg) for s in cfg.frame.phone_slots.layout
     }
 
 
@@ -74,9 +74,10 @@ def layout(cfg: Specs) -> Layout:
         group.append(Mount(f"{key}_{slot or len(group) + 1}", offset, yaw, slot))
 
     add("deck_plate")
-    for station in stations(cfg):
-        for name in ("phone_clamp_base", "phone_clamp_slider"):
-            add(name, slot=station)
+    for station in cfg.frame.phone_slots.layout:
+        for name, point in offsets(cfg, cfg.phone_for(station)).items():
+            if name != "phone":
+                add(name, point, slot=station.slot_id)
     for x, y in fans(cfg):
         for delta in (-pitch, pitch):
             add("fan_mount", (x, y + delta, lower))
