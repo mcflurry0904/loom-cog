@@ -199,23 +199,17 @@ y_bridge:
   spacer_diameter_mm: 12.0
 
 vise_hardware:
-  name: "M4 金属手拧件、反装法兰六角螺母和带头导销"
+  name: "M4 顶置滚花螺钉、方颈 T 形滑母及固定沉头螺钉"
   verified: false
   source: nominal
-  knob_diameter_mm: 10.0
+  knob_diameter_mm: 12.0
   knob_depth_mm: 4.0
-  washer_mm: 1.0
-  lead_length_mm: 35.0
-  retainer_diameter_mm: 8.0
-  retainer_thickness_mm: 0.5
   thread_pitch_mm: 0.7
-  pin_diameter_mm: 3.0
-  pin_length_mm: 35.0
-  pin_cap_mm: 5.5
-  pin_head_mm: 1.5
-  flange_diameter_mm: 11.0
-  flange_thickness_mm: 1.5
-  hex_height_mm: 3.0
-  lock_diameter_mm: 14.0
   lock_length_mm: 10.0
-  mount_length_mm: 10.0
+  neck_width_mm: 7.0
+  neck_height_mm: 2.7
+  foot_width_mm: 12.0
+  foot_length_mm: 10.0
+  foot_thickness_mm: 2.5
+  mount_length_mm: 12.0
+  flat_head_mm: 8.0

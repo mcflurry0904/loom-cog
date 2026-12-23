@@ -1,8 +1,7 @@
-"""Three printable bodies. Local X datums are the two padded edges and top centre.
+"""Permanent L datum and two independently guided, top-locked sliders.
 
-The X wheel stays on the fixed post. Its screw pulls a travelling steel nut.
-Two headed pins stop the jaw before the nut can disengage. The deck itself
-acts as the anti-rotation pocket for three base fasteners and the Y lock.
+Slot origin is the centre of the largest footprint on the deck. All stop
+dimensions refer to the uncompressed face of the replaceable silicone.
 """
 
 from math import cos, pi, sin, sqrt
@@ -11,12 +10,13 @@ import build123d as b
 
 from loom_cog import cots
 from loom_cog.model import Hole, PartArtifact, Wall
-from loom_cog.primitives import XY, Point, at, cut, cylinder, join, plate, prism, slot
+from loom_cog.primitives import XY, Point, Tools, at, cut, cylinder, join, plate, prism, slot
 from loom_cog.specs import DEFAULT_PRINT, PhoneSpec, Specs
 
-from .fixtures import Drill, turn
+from .fixtures import Drill
 
 BASE, JAW_X, JAW_Y = "phone_vise_base", "phone_vise_jaw_x", "phone_vise_jaw_y"
+X_KEYS = (18.0, 112.0)
 
 
 def offsets(cfg: Specs, phone: PhoneSpec, *, opened: bool = False) -> dict[str, Point]:
@@ -24,220 +24,194 @@ def offsets(cfg: Specs, phone: PhoneSpec, *, opened: bool = False) -> dict[str, 
     v.check_size(phone)
     w, h = phone.body.width_mm, phone.body.height_mm
     return {
-        BASE: (-w / 2, v.bottom, 0),
-        JAW_X: ((v.open_x_mm if opened else w) - w / 2, v.bottom, 0),
-        JAW_Y: (0, v.bottom + (v.open_y_mm if opened else h), 0),
-        "phone": (0, v.bottom + h / 2, cfg.features.pad_lift_mm),
+        BASE: (0, 0, 0),
+        JAW_X: (v.left + (v.open_x_mm if opened else w), v.bottom, 0),
+        JAW_Y: (v.left + v.top_offset_mm, v.bottom + (v.open_y_mm if opened else h), 0),
+        "phone": (v.left + w / 2, v.bottom + h / 2, cfg.features.pad_lift_mm),
     }
 
 
 def mount_points(cfg: Specs) -> list[XY]:
     v = cfg.vise
-    return [(-v.left_rail_mm / 2, y) for y in (4, 44)] + [(14, -v.drive_from_edge_mm)]
+    return [(v.left - v.boss_width_mm / 2, v.bottom + y) for y in (4, 96)]
 
 
-def _hex(across: float, height: float) -> b.Solid:
-    r = across / sqrt(3)
-    return prism([(r * cos(i * pi / 3), r * sin(i * pi / 3)) for i in range(6)], height)
+def lock_point(cfg: Specs, right: bool) -> XY:
+    v = cfg.vise
+    return (-v.x_lock_offset_mm, -v.x_lock_depth_mm) if right else (0, v.y_lock_mm)
 
 
-def _lock(cfg: Specs, x: float, y: float, *, top: bool) -> dict[str, b.Solid]:
-    """The nut enters from below. Hex flats run parallel to travel."""
-    hw = cfg.cots.vise_hardware
-    bolt = cfg.cots.fasteners["m4"]
-    t = cfg.frame.deck_plate.thickness_mm
-    level = cfg.vise.y_floor_mm if top else cfg.vise.web_mm
-    length = hw.lock_length_mm if top else hw.mount_length_mm
-    diameter = hw.lock_diameter_mm if top else hw.knob_diameter_mm
-    wheel = join(
-        cylinder(diameter, hw.knob_depth_mm),
-        at(cylinder(bolt.nominal_diameter_mm, length), z=-length),
-    )
-    flange = hw.flange_thickness_mm
-    nut = join(
-        cylinder(hw.flange_diameter_mm, flange),
-        at(_hex(bolt.nut_across_flats_mm, hw.hex_height_mm), z=flange),
-    )
-    nut = cut(nut, cylinder(bolt.nominal_diameter_mm, flange + hw.hex_height_mm))
-    if top:
-        nut = nut.rotate(b.Axis.Z, 90)
-    return {"knob": at(wheel, x, y, level), "nut": at(nut, x, y, -t - flange)}
-
-
-def _drive(cfg: Specs, process: str, d: Drill, right: bool) -> dict[str, b.Solid]:
-    v, hw, bolt = cfg.vise, cfg.cots.vise_hardware, cfg.cots.fasteners["m4"]
-    p = cfg.processes[process]
-    x0 = -v.shoe_width_mm / 2 if right else v.post_x_mm
-    width = v.shoe_width_mm if right else v.post_mm
-    y, z = -v.drive_from_edge_mm, v.ceiling_mm / 2
-    parts = {}
-    d.add("lead M4", (x0 + width / 2, y, z), "X", "m4", width)
-    for sign in (-1, 1):
-        py = y + sign * v.guide_spacing_mm / 2
-        dia = hw.pin_diameter_mm
-        play = p.clearance_normal_mm if right else p.clearance_tight_mm
-        d.bores.append(at(turn(cylinder(dia + play, width), "X"), x0, py, z))
-        d.holes.append(Hole(f"guide {sign}", (x0 + width / 2, py, z), "X", dia, width))
-        if not right:
-            end = v.open_x_mm + v.shoe_width_mm / 2
-            rod = join(
-                cylinder(hw.pin_cap_mm, hw.pin_head_mm),
-                at(cylinder(dia, hw.pin_length_mm), z=-hw.pin_length_mm),
-            )
-            parts[f"pin_{sign}"] = at(turn(rod, "X"), end, py, z)
+def guide_points(cfg: Specs, right: bool) -> list[XY]:
+    v = cfg.vise
     if right:
-        # Hand-finish this compact AF pocket. Flats horizontal in Z.
-        af = bolt.nut_across_flats_mm
-        depth = bolt.nut_thickness_mm + p.clearance_tight_mm
-        seat = x0 + width - depth
-        d.bores.append(at(turn(_hex(af + p.clearance_tight_mm / 2, depth), "X"), seat, y, z))
-        nut = cut(
-            _hex(af, bolt.nut_thickness_mm),
-            cylinder(bolt.nominal_diameter_mm, bolt.nut_thickness_mm),
-        )
-        parts["travelling_nut"] = at(turn(nut, "X"), seat, y, z)
-        if (
-            v.open_x_mm + seat + bolt.nut_thickness_mm
-            > v.post_x_mm - hw.washer_mm + hw.lead_length_mm - p.clearance_normal_mm
-        ):
-            raise ValueError("insufficient engagement at full release")
-    else:
-        start = x0 - hw.washer_mm
-        shaft = join(
-            cylinder(bolt.nominal_diameter_mm, hw.lead_length_mm),
-            at(cylinder(hw.knob_diameter_mm, hw.knob_depth_mm), z=-hw.knob_depth_mm),
-        )
-        washer = cut(
-            cylinder(2 * bolt.nominal_diameter_mm, hw.washer_mm),
-            cylinder(bolt.clearance_hole_mm, hw.washer_mm),
-        )
-        parts["lead_knob"] = at(turn(shaft, "X"), start, y, z)
-        parts["washer"] = at(turn(washer, "X"), start, y, z)
-        # A push-on M4 retaining washer limits axial play while backing out,
-        # so the wheel cannot walk into the elbow when opening the jaw.
-        ring = cut(
-            cylinder(hw.retainer_diameter_mm, hw.retainer_thickness_mm),
-            cylinder(bolt.nominal_diameter_mm, hw.retainer_thickness_mm),
-        )
-        parts["retainer"] = at(turn(ring, "X"), x0 + width + p.clearance_normal_mm, y, z)
-    return parts
+        return [(v.x_key_offset_mm, y) for y in X_KEYS]
+    return [(s * v.y_key_pitch_mm / 2, v.y_lock_mm) for s in (-1, 1)]
 
 
-def _rail(cfg: Specs, process: str, right: bool) -> PartArtifact:
+def _guides(cfg: Specs, right: bool) -> list[b.Solid]:
+    v = cfg.vise
+    height = cfg.features.boss_height_mm
+    length = v.x_key_length_mm if right else v.y_key_length_mm
+    key = slot(v.key_width_mm, length - v.key_width_mm, height, 0 if right else 90)
+    return [at(key, x, y, -height) for x, y in guide_points(cfg, right)]
+
+
+def _lock(d: Drill, right: bool) -> dict[str, b.Solid]:
+    """A square neck takes torque in FR4. The flange bridges the slot below."""
+    cfg = d.cfg
+    hw = cfg.cots.vise_hardware
+    deck = cfg.frame.deck_plate.thickness_mm
+    diameter = cfg.cots.fasteners["m4"].nominal_diameter_mm
+    floor = cfg.vise.lock_floor_mm
+    x, y = lock_point(cfg, right)
+    d.add("top M4", (x, y, floor / 2), "Z", "m4", floor)
+    shaft = hw.lock_length_mm
+    if shaft - floor - deck + hw.neck_height_mm - hw.thread_pitch_mm < diameter:
+        raise ValueError("M4 lock lacks one diameter of engagement after release")
+    wheel = join(
+        cylinder(hw.knob_diameter_mm, hw.knob_depth_mm), at(cylinder(diameter, shaft), z=-shaft)
+    )
+    flange = hw.foot_thickness_mm
+    neck = hw.neck_height_mm
+    nut = join(
+        plate(hw.foot_length_mm, hw.foot_width_mm, flange),
+        at(plate(hw.neck_width_mm, hw.neck_width_mm, neck), z=flange),
+    )
+    nut = cut(nut, cylinder(diameter, flange + neck))
+    if not right:
+        nut = nut.rotate(b.Axis.Z, 90)
+    return {"knob": at(wheel, x, y, floor), "nut": at(nut, x, y, -deck - flange)}
+
+
+def _anchors(
+    cfg: Specs, process: str, bores: list[b.Solid], holes: list[Hole]
+) -> dict[str, b.Solid]:
+    """90 degree M4 countersinks keep both fixed heads below the button plane."""
+    v = cfg.vise
+    hw = cfg.cots.vise_hardware
+    fast = cfg.cots.fasteners["m4"]
+    p = cfg.processes[process]
+    bore = Tools(cfg, p).diameter("m4")
+    nominal = fast.nominal_diameter_mm
+    relief = p.hole_diameter_offset_mm
+    head = hw.flat_head_mm
+    depth = (head + relief - bore) / 2
+    land = v.boss_height_mm - depth
+    if land < p.min_wall_mm or v.boss_height_mm >= cfg.features.pad_lift_mm:
+        raise ValueError("fixed M4 seat outside wall or button clearance")
+    pocket = join(
+        cylinder(bore, land), at(b.Solid.make_cone(bore / 2, (head + relief) / 2, depth), z=land)
+    )
+    taper = (head - nominal) / 2
+    screw = join(
+        cylinder(nominal, hw.mount_length_mm - taper),
+        at(b.Solid.make_cone(nominal / 2, head / 2, taper), z=hw.mount_length_mm - taper),
+    )
+    r = fast.nut_across_flats_mm / sqrt(3)
+    nut = cut(
+        prism(
+            [(r * cos(i * pi / 3), r * sin(i * pi / 3)) for i in range(6)], fast.nut_thickness_mm
+        ),
+        cylinder(nominal, fast.nut_thickness_mm),
+    )
+    result = {}
+    for i, (x, y) in enumerate(mount_points(cfg)):
+        bores.append(at(pocket, x, y))
+        holes.append(
+            Hole(f"base M4 {i}", (x, y, v.boss_height_mm / 2), "Z", nominal, v.boss_height_mm)
+        )
+        result[f"mount_{i}_screw"] = at(
+            screw, x, y, v.boss_height_mm - relief / 2 - hw.mount_length_mm
+        )
+        result[f"mount_{i}_nut"] = at(
+            nut, x, y, -cfg.frame.deck_plate.thickness_mm - fast.nut_thickness_mm
+        )
+    return result
+
+
+def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
     v, f, pad = cfg.vise, cfg.features, cfg.cots.silicone_pad
-    d = Drill(cfg, process)
     side = 1 if right else -1
-    rail = v.rail_mm if right else v.left_rail_mm
-    web = v.web_mm
-    t = pad.thickness_mm
-    proud = pad.compression_allowance_mm
+    rail, web = v.rail_mm, v.web_mm
+    t, proud = pad.thickness_mm, pad.compression_allowance_mm
     lift = f.pad_lift_mm
-    land = lift - proud
-    zpad = (lift + v.ceiling_mm - v.pad_height_mm) / 2
-    # All high material is outside the button window. Keep the centre open.
+    zpad = v.pad_center_z_mm - v.pad_height_mm / 2
+    d = Drill(cfg, process)
     material = [at(plate(rail, 126 + web, web), side * rail / 2, (126 - web) / 2)]
     pads = {}
-    walls = [Wall("web", (side * rail / 2, 60, web / 2), "Z")]
+    # No wall at button height between the two end fingers.
     for i, y in enumerate((18.0, 120.0)):
-        centre = side * (proud + rail) / 2
-        material.append(at(plate(rail - proud, 3 * web, v.ceiling_mm), centre, y))
-        pads[f"pad_side_{i}"] = at(plate(t, 2 * web, v.pad_height_mm), side * t / 2, y, zpad)
-        walls.append(Wall(f"finger {i}", (centre, y, zpad + 1), "X"))
-    # Keep the support polygon beyond the centre of even a 172 mm handset.
-    # The upper pair only uses the outer rim clear of the camera island.
+        material.append(at(plate(rail - proud, 12, v.ceiling_mm), side * (proud + rail) / 2, y))
+        pads[f"pad_side_{i}"] = at(plate(t, 8, v.pad_height_mm), side * t / 2, y, zpad)
     for i, y in enumerate((18.0, 72.0, 112.0)):
         width = v.top_ear_mm if i == 2 else v.ear_mm
-        x = -side * width / 2
-        material.append(at(plate(width, v.ear_length_mm, land), x, y))
+        centre = -side * width / 2
+        material.append(at(plate(width, v.ear_length_mm, lift - proud), centre, y))
         pads[f"pad_back_{i}"] = at(
             plate(width - 2 * cfg.processes[process].min_feature_mm, v.ear_length_mm - 2 * t, t),
-            x,
+            centre,
             y,
             lift - t,
         )
-        walls.append(Wall(f"ear {i}", (x, y, web / 2), "Z"))
-    inserts = _drive(cfg, process, d, right)
+    # Two separate toe stops leave the entire elbow route open as width changes.
+    toe = -side * v.stop_offset_mm
+    material.append(at(plate(v.stop_width_mm, f.lug_mm, v.ceiling_mm), toe, -proud - f.lug_mm / 2))
+    pads["pad_stop"] = at(plate(v.stop_width_mm - 4 * t, t, v.pad_height_mm), toe, -t / 2, zpad)
     if right:
-        # Wide spine below the glass, extending to the second bearing ear.
         material.extend(
             [
-                at(plate(v.ear_mm, 78, web), -v.ear_mm / 2, 39),
                 at(
-                    plate(v.shoe_width_mm, v.bridge_depth_mm - proud, v.ceiling_mm),
-                    0,
-                    -(v.bridge_depth_mm + proud) / 2,
+                    plate(v.shoe_inside_mm + rail, v.shoe_depth_mm, v.lock_floor_mm, f.fillet_mm),
+                    (rail - v.shoe_inside_mm) / 2,
+                    -v.shoe_depth_mm / 2,
                 ),
+                *_guides(cfg, True),
             ]
         )
-        walls.extend(
-            [
-                Wall("nut seat", (0, -v.drive_from_edge_mm, v.ceiling_mm - 1), "Z"),
-                Wall(
-                    "nut roof",
-                    (v.shoe_width_mm / 2 - 1, -v.drive_from_edge_mm, v.ceiling_mm - 1),
-                    "Z",
-                    False,
-                ),
-            ]
-        )
-        hardware = {"M4 六角螺母（压板外侧装入）": 1}
+        inserts = _lock(d, True)
+        hardware = {"M4×10 低头滚花螺钉 + 方颈 T 母": 1}
         notes = (
-            "X twin guides / M4 nut on outboard face",
-            f"Opening {v.min_width_mm:g} .. {v.open_x_mm:g}",
-            "Button window Y 24 .. 114 above deck web",
+            "X slide / two deck keys",
+            f"Width {v.min_width_mm:g} .. {v.max_width_mm:g} / release {v.open_x_mm:g}",
+            "Top lock M4 / button window 24 .. 114",
         )
+        x0, y0 = 0.0, 0.0
     else:
-        end = v.post_x_mm + v.post_mm
-        material.extend(
-            [
-                at(
-                    plate(v.left_rail_mm + end, v.bridge_web_mm, web),
-                    (end - v.left_rail_mm) / 2,
-                    -v.bridge_depth_mm + v.bridge_web_mm / 2,
-                ),
-                at(
-                    plate(v.left_rail_mm + 22, v.bridge_depth_mm, web),
-                    (22 - v.left_rail_mm) / 2,
-                    -v.bridge_depth_mm / 2,
-                ),
-                at(
-                    plate(v.post_mm, v.bridge_depth_mm - proud, v.ceiling_mm),
-                    v.post_x_mm + v.post_mm / 2,
-                    -(v.bridge_depth_mm + proud) / 2,
-                ),
-            ]
-        )
-        for i, x in enumerate((14, v.post_x_mm + v.post_mm / 2)):
-            if not i:
-                material.append(at(plate(3 * web, web, v.ceiling_mm), x, -proud - web / 2))
-            pads[f"pad_stop_{i}"] = at(
-                plate(v.post_mm - 2 * t, t, v.pad_height_mm), x, -t / 2, zpad
+        x0, y0 = v.left, v.bottom
+        material.append(
+            at(
+                plate(rail + v.stop_offset_mm + v.stop_width_mm / 2, 2 * f.lug_mm, web),
+                (v.stop_offset_mm + v.stop_width_mm / 2 - rail) / 2,
+                -f.lug_mm,
             )
-        for i, (x, y) in enumerate(mount_points(cfg)):
-            d.add(f"base M4 {i}", (x, y, web / 2), "Z", "m4", web)
-            inserts.update({f"mount_{i}_{k}": s for k, s in _lock(cfg, x, y, top=False).items()})
-        walls.extend(
-            [
-                Wall("bridge", (35, -v.bridge_depth_mm + v.bridge_web_mm / 2, web / 2), "Z"),
-                Wall("bearing", (end - v.post_mm / 2, -v.drive_from_edge_mm, 1), "Z"),
-            ]
         )
-        hardware = {
-            "M4 推入式防脱挡圈 Ø8×0.5": 1,
-            "M4×35 全牙金属滚花手拧 Ø10×4 + Ø8×1 推力垫片": 1,
-            "Ø3×35 带头光销（头 Ø5.5×1.5，固定端胶固）": 2,
-            "M4×10 手拧 Ø10×4 + 反装法兰六角母": 3,
-        }
+        for x, y in mount_points(cfg):
+            material.append(
+                at(plate(v.boss_width_mm, 14, v.boss_height_mm, f.fillet_mm), x - x0, y - y0)
+            )
+        inserts = _anchors(cfg, process, d.bores, d.holes)
+        hardware = {"M4×12 90° 沉头螺钉 + 六角螺母（永久安装）": 2}
         notes = (
-            "3 x M4 / horizontal datum adjustment",
+            "Permanent datum / 2 x M4 countersunk",
             f"Back lift {lift:g} / open centre",
             "USB-C elbow exits down through deck",
         )
+    stock = at(join(*material), x0, y0)
+    pads = {k: at(p, x0, y0) for k, p in pads.items()}
     d.bores.extend(pads.values())
+    walls = [
+        Wall("spine", (x0 + side * rail / 2, y0 + 60, web / 2), "Z"),
+        Wall("finger", (x0 + side * rail / 2, y0 + 120, v.pad_center_z_mm), "X"),
+        Wall("toe", (x0 + toe, y0 - f.lug_mm / 2, v.pad_center_z_mm), "Y"),
+    ]
+    for i, y in enumerate((18.0, 72.0, 112.0)):
+        walls.append(Wall(f"shelf {i}", (x0 - side * 1.5, y0 + y, web / 2), "Z"))
+    if not right:
+        walls.append(Wall("countersink rim", (x0 - v.boss_width_mm / 2, y0 + 101, web / 2), "Z"))
     return PartArtifact(
         JAW_X if right else BASE,
-        "双导销横向手拧压板" if right else "手拧虎钳 L 形基准座",
-        d.finish(join(*material)),
+        "右侧双键滑移压块" if right else "固定式左下 L 形基准座",
+        d.finish(stock),
         process,
         "slot",
         tuple(walls),
@@ -251,53 +225,47 @@ def _rail(cfg: Specs, process: str, right: bool) -> PartArtifact:
 def _top(cfg: Specs, process: str) -> PartArtifact:
     v, f, pad = cfg.vise, cfg.features, cfg.cots.silicone_pad
     d = Drill(cfg, process)
-    t = v.y_floor_mm
+    t = v.lock_floor_mm
     proud = pad.compression_allowance_mm
-    depth = v.y_sole_depth_mm
-    base = at(plate(v.y_sole_width_mm, depth - proud, t, f.fillet_mm), 0, (depth + proud) / 2)
-    # Two obround keys in parallel deck tracks resist yaw during locking.
-    key = slot(v.y_key_mm, f.adjustment_mm, f.boss_height_mm, 90)
-    keys = [
-        at(key, x, v.y_lock_mm, -f.boss_height_mm)
-        for x in (-v.y_key_pitch_mm / 2, v.y_key_pitch_mm / 2)
-    ]
-    stop = at(plate(5 * v.web_mm, v.web_mm, v.ceiling_mm), 0, proud + v.web_mm / 2)
+    base = at(
+        plate(v.y_sole_width_mm, v.y_sole_depth_mm - proud, t, f.fillet_mm),
+        0,
+        (v.y_sole_depth_mm + proud) / 2,
+    )
+    stop = at(plate(20, f.lug_mm, v.ceiling_mm), 0, proud + f.lug_mm / 2)
     insert = at(
-        plate(4 * v.web_mm, pad.thickness_mm, v.pad_height_mm),
+        plate(16, pad.thickness_mm, v.pad_height_mm),
         0,
         pad.thickness_mm / 2,
-        (f.pad_lift_mm + v.ceiling_mm - v.pad_height_mm) / 2,
+        v.pad_center_z_mm - v.pad_height_mm / 2,
     )
     d.bores.append(insert)
-    d.add("Y lock", (0, v.y_lock_mm, t / 2), "Z", "m4", t)
+    hardware = _lock(d, False)
     return PartArtifact(
         JAW_Y,
-        "双键导向顶部锁紧压块",
-        d.finish(join(base, stop, *keys)),
+        "顶部双键滑移压块",
+        d.finish(join(base, stop, *_guides(cfg, False))),
         process,
         "slot",
         (
             Wall("floor", (6, v.y_lock_mm, t / 2), "Z"),
-            Wall("top stop", (0, v.web_mm / 2, v.ceiling_mm - 1.75), "Y"),
+            Wall("top stop", (0, f.lug_mm / 2, v.pad_center_z_mm), "Y"),
         ),
         tuple(d.holes),
         (
-            "M4 knurled lock / inverted flange nut",
+            "Y slide / two deck keys",
             f"Top edge {v.min_height_mm:g} .. {v.open_y_mm:g}",
-            "Two integral keys below deck surface",
+            "One top M4 lock with captive T nut",
         ),
-        {
-            "M4×10 手拧 Ø14×4 + 反装法兰六角母": 1,
-            f"{pad.thickness_mm:g} mm 自粘硅胶垫（按槽裁）": 1,
-        },
-        inserts={"pad_top": insert, **_lock(cfg, 0, v.y_lock_mm, top=True)},
+        {"M4×10 低头滚花螺钉 + 方颈 T 母": 1, f"{pad.thickness_mm:g} mm 自粘硅胶垫（按槽裁）": 1},
+        inserts={"pad_top": insert, **hardware},
     )
 
 
 def phone_vise(
     cfg: Specs, process: str = DEFAULT_PRINT
 ) -> tuple[PartArtifact, PartArtifact, PartArtifact]:
-    kit = _rail(cfg, process, False), _rail(cfg, process, True), _top(cfg, process)
+    kit = _side(cfg, process, False), _side(cfg, process, True), _top(cfg, process)
     # Per-SKU manifests must also expose the closed-position zone measurements.
     profiles = {cfg.phone_for(s).model_id: cfg.phone_for(s) for s in cfg.frame.phone_slots.layout}
     for name, phone in profiles.items():

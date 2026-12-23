@@ -138,7 +138,26 @@ def audit(root, specs=SPECS):
     slot = scene["anchor_bindings"]["slot"]
     rules = slot["clamp_kinematics"]
     sizes = {s["slot_id"]: s["body_size_mm"] for s in slot["stations"]}
-    demand(len(sizes) == 8 and len(set(tuple(s) for s in sizes.values())) >= 1, "slot sizes")
+    for station, record in zip(cfg.frame.phone_slots.layout, slot["stations"], strict=True):
+        body = cfg.phone_for(station).body
+        demand(
+            sizes[station.slot_id] == [body.width_mm, body.height_mm, body.thickness_mm]
+            and record["position_mm"] == [station.center_x_mm, 0, station.center_y_mm],
+            "station and phone",
+        )
+    demand(
+        not np.any(rules["phone_vise_base"]["offset_mm"])
+        and not np.any(rules["phone_vise_base"]["coefficients"]),
+        "permanent base",
+    )
+    demand(
+        not (twin / "cable_clip_2020.glb").exists() and not (factory / "cable_clip_2020").exists(),
+        "retired print",
+    )
+    if scene["process"] == "taobao_mjf_pa12":
+        masses = {i["part_id"]: i["mass_g"] for i in order["parts"]}
+        demand(sum(masses[k] for k in GROUPS["phone_vise"]) <= 16, "vise mass")
+        demand(masses["fan_mount"] * len(installed["fan_mount"]) <= 104.5, "fan mount mass")
     for part in scene["parts"]:
         if part["anchor"] != "slot":
             continue
@@ -164,7 +183,14 @@ def audit(root, specs=SPECS):
     assembly = details["checks"]
     demand(
         assembly["travel_mm"]["rear clearance"] >= 12
-        and assembly["travel_mm"]["vise max Z"] <= 11.500001,
+        and assembly["travel_mm"]["vise max Z"] <= 9.5
+        and assembly["travel_mm"]["vise to thin glass"] >= 2.4 - 1e-6
+        and min(
+            assembly["travel_mm"][f"{s.slot_id} release margin"]
+            for s in cfg.frame.phone_slots.layout
+        )
+        >= 5.0
+        and assembly["seats_mm"]["hand PCB on tray"] <= 1e-6,
         "swept clearances",
     )
     reference = details["reference_pose"]

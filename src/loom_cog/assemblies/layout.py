@@ -111,6 +111,4 @@ def layout(cfg: Specs) -> Layout:
                 box_z,
             ),
         )
-        for y in (-60, -200, -350):
-            add("cable_clip_2020", (x, y, lower), 90)
     return mounts

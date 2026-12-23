@@ -1,5 +1,5 @@
 from collections import Counter
-from itertools import product
+from itertools import pairwise, product
 
 import build123d as b
 import ezdxf
@@ -7,6 +7,7 @@ import pytest
 from ezdxf import bbox
 
 from loom_cog.assemblies import AssemblyReport
+from loom_cog.assemblies.layout import layout
 from loom_cog.assemblies.vise import installed, verify_phone
 from loom_cog.checks import aligned, clearance, inspect
 from loom_cog.exporters.single import write_dxf
@@ -64,7 +65,7 @@ def test_vise_phone(cfg, kit, model):
             for zone in ("screen", "body", "button_0", "camera_bump", "usb_c", "air")
         )
     assert not any(report.booleans_mm3.values())
-    assert len(report.seats_mm) == 16
+    assert len(report.seats_mm) == 17
 
 
 @pytest.mark.parametrize("w,h,t", list(product((66.0, 80.0), (135.0, 172.0), (7.4, 10.5))))
@@ -76,7 +77,7 @@ def test_envelope(cfg, kit, w, h, t):
             )
         }
     )
-    ceiling = at(plate(180, 260, 20), z=11.5)
+    ceiling = at(plate(180, 260, 20), z=9.5)
     report = AssemblyReport()
     for opened in (False, True):
         verify_phone(cfg, kit, phone, report, opened)
@@ -84,9 +85,12 @@ def test_envelope(cfg, kit, w, h, t):
         for key, shape in shapes.items():
             assert clearance(shape, ceiling, key) == 0
         pos = offsets(cfg, phone, opened=opened)
-        assert pos["phone"] == (0, h / 2 - 86, 4.5)
-        assert pos[JAW_X][0] - pos[BASE][0] == (81.5 if opened else w)
-        assert pos[JAW_Y][1] - pos[BASE][1] == (174 if opened else h)
+        assert pos[BASE] == (0, 0, 0)
+        assert pos["phone"] == (w / 2 - 40, h / 2 - 86, 4.5)
+        assert pos[JAW_X] == ((82 if opened else w) - 40, -86, 0)
+        assert pos[JAW_Y] == (-4, (174 if opened else h) - 86, 0)
+        assert sum(k.endswith("/knob") for k in shapes) == 2
+        assert max(s.bounding_box().max.Z for s in shapes.values()) <= 9.5
     assert not any(report.booleans_mm3.values())
 
 
@@ -105,11 +109,11 @@ def test_bad_button_and_size(cfg, kit):
 def test_deck_alignment(cfg, deck, kit):
     report = inspect(deck, cfg)
     assert report.bbox_size_mm == (460, 460, 3)
-    assert len(deck.holes) == 58 and len(deck.keepouts) == 8
+    assert len(deck.holes) == 74 and len(deck.keepouts) == 8
     assert not any(report.intersections_mm3.values())
     for station in cfg.frame.phone_slots.layout:
         expected = [
-            (*slot_xy(station, (x - 36.5, y - 86)), 0.0)
+            (*slot_xy(station, (x, y)), 0.0)
             for hole in kit[BASE].holes
             if hole.name.startswith("base M4")
             for x, y, z in [hole.point]
@@ -142,10 +146,10 @@ def test_exact_dxf(tmp_path, deck):
     size = bbox.extents(model).size
     assert tuple(size) == pytest.approx((460, 460, 0))
     entities = Counter(e.dxftype() for e in model)
-    assert entities["CIRCLE"] >= 304
+    assert entities["CIRCLE"] >= 320
     assert entities["ARC"] == entities["LINE"] == 4 + 56 * 4 + 6 * 2
     radii = Counter(round(e.dxf.radius, 4) for e in model.query("CIRCLE"))
-    assert radii == {4.0: entities["CIRCLE"] - 4, 2.6: 4}
+    assert radii == {4.0: entities["CIRCLE"] - 20, 2.6: 4, 2.1: 16}
     ends = Counter()
     for e in model.query("LINE ARC"):
         pair = (e.dxf.start, e.dxf.end) if e.dxftype() == "LINE" else (e.start_point, e.end_point)
@@ -153,7 +157,7 @@ def test_exact_dxf(tmp_path, deck):
     assert set(ends.values()) == {2}
 
 
-def test_fan(cfg):
+def test_fan(cfg, deck):
     mount = fan_mount(cfg)
     report = inspect(mount, cfg)
     assert report.intersections_mm3 == {"fan": 0, "rail": 0}
@@ -161,7 +165,13 @@ def test_fan(cfg):
         (h.point[0], y, 0) for h in mount.holes if "fan" in h.name for y in (-52.5, 52.5)
     )
     assert aligned(installed, [(x, y, 0) for x, y in pattern(105, 105)], "fan") == 0
-    assert len([h for h in mount.holes if h.name.startswith("rail")]) == 2
+    assert len(mount.holes) == 2 and 12 * report.mass_g <= 209 / 2
+    assert all(h.diameter_mm == 4 for h in mount.holes)
+    assert len(mount.inserts) == 2
+    mounts = layout(cfg)["fan_mount"]
+    assert len(mounts) == 12
+    for pose in mounts:
+        assert clearance(pose.apply(mount.solid), deck.solid, "fan mount to deck") == 0.0
     assert cfg.processes[DEFAULT_SHEET].sheet_thickness_mm == 3
 
 
@@ -176,5 +186,45 @@ def test_extreme_deck_fits(cfg, kit, deck, w, h, opened):
         for shape in installed(cfg, kit, phone, opened).values()
         if shape.bounding_box().min.Z < 0
     ]
-    assert len(active) == 9
+    assert len(active) == 10
     assert clearance(b.Compound(active), deck.solid, "knobs, nuts and runners in deck tracks") == 0
+
+
+def test_fixed_base_and_cost(cfg, kit):
+    assert len(kit[BASE].holes) == 2
+    assert all(h.diameter_mm == 4 for h in kit[BASE].holes)
+    assert not any(k.endswith("knob") for k in kit[BASE].inserts)
+    assert sum(inspect(p, cfg).mass_g for p in kit.values()) <= 16
+    for name in (JAW_X, JAW_Y):
+        assert len(kit[name].holes) == 1
+        assert kit[name].holes[0].axis == "Z"
+        assert {"nut", "knob"} <= kit[name].inserts.keys()
+        assert kit[name].solid.bounding_box().min.Z == pytest.approx(-1.8)
+        assert kit[name].inserts["nut"].bounding_box().max.Z < 0
+
+
+def test_actual_full_open_clearance(cfg, kit):
+    # The minimum of the conservative sweep is physically attained at full X travel.
+    cells = cfg.frame.phone_slots.layout
+    for left, right in pairwise(cells):
+        if left.center_y_mm != right.center_y_mm:
+            continue
+        pose = offsets(cfg, cfg.phone_for(left), opened=True)[JAW_X]
+        moving = at(at(kit[JAW_X].solid, *pose), *left.xy)
+        datum = at(kit[BASE].solid, *right.xy)
+        assert clearance(moving, datum, "open X to adjacent base") == 0.0
+        assert moving.distance_to(datum) == pytest.approx(7.5)
+        assert clearance(at(moving, x=5), datum, "5 mm reserve") == 0.0
+
+
+def test_lock_cannot_turn_in_fr4(cfg, kit, deck):
+    # A nut corner must hit the track wall well before a quarter turn.
+    from loom_cog.checks import common_volume
+
+    station = cfg.frame.phone_slots.layout[0]
+    pose = offsets(cfg, cfg.phone_for(station))
+    for name in (JAW_X, JAW_Y):
+        nut = at(at(kit[name].inserts["nut"], *pose[name]), *station.xy)
+        assert clearance(nut, deck.solid, "captured T nut") == 0.0
+        axis = b.Axis(nut.bounding_box().center(), (0, 0, 1))
+        assert common_volume(nut.rotate(axis, 45), deck.solid) > 0.1

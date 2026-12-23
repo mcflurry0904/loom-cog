@@ -11,7 +11,7 @@ from loom_cog.model import PartArtifact
 from loom_cog.parts import GROUPS
 from loom_cog.parts.deck_plate import slot_xy
 from loom_cog.parts.phone_vise import BASE, JAW_X, JAW_Y, offsets
-from loom_cog.primitives import at, plate
+from loom_cog.primitives import at, cut, plate
 from loom_cog.specs import PhoneSpec, Specs
 
 from .layout import stations
@@ -30,13 +30,9 @@ def installed(
         for key, obj in {"part": parts[name].solid, **parts[name].inserts}.items()
     }
     if opened:
-        play = cfg.processes[parts[BASE].process].clearance_normal_mm
-        for key in ("lead_knob", "retainer"):
-            name = f"{BASE}/{key}"
-            shapes[name] = at(shapes[name], x=-play)
-        shapes[f"{JAW_Y}/knob"] = at(
-            shapes[f"{JAW_Y}/knob"], z=cfg.cots.vise_hardware.thread_pitch_mm
-        )
+        for member in (JAW_X, JAW_Y):
+            key = f"{member}/knob"
+            shapes[key] = at(shapes[key], z=cfg.cots.vise_hardware.thread_pitch_mm)
     return shapes
 
 
@@ -64,12 +60,13 @@ def verify_phone(
     for name, zone in zones.items():
         report.test(vise, at(zone, *pose), f"{prefix} / {name}")
     report.test(vise, body, f"{prefix} / body")
-    if opened:
-        report.seat(shapes[f"{BASE}/retainer"], shapes[f"{BASE}/part"], f"{prefix} thrust stop")
-        for sign in (-1, 1):
-            report.seat(
-                shapes[f"{BASE}/pin_{sign}"], shapes[f"{JAW_X}/part"], f"{prefix} pin stop {sign}"
-            )
+    for jaw in (JAW_X, JAW_Y):
+        knob = shapes[f"{jaw}/knob"]
+        nut = shapes[f"{jaw}/nut"]
+        report.seat(knob, nut, f"{prefix} {jaw} thread")
+        play = knob.bounding_box().max.Z
+        if play > 9.5 + 1e-6:
+            raise Rejected("knob exceeds low profile in release")
 
 
 def _swept_box(cfg: Specs, parts: dict[str, PartArtifact], member: str | None = None) -> b.Solid:
@@ -107,12 +104,12 @@ def slot_assembly(
     v = cfg.vise
     a = cfg.frame.machine.work_area_mm
     span = _swept_box(cfg, parts)
-    ceiling = min(11.5, v.ceiling_mm)
+    ceiling = min(9.5, v.ceiling_mm)
     z = span.bounding_box().max.Z
     report.test(
         span, at(plate(2 * v.max_width_mm, 2 * v.max_height_mm, 100), z=ceiling), "vise / Z ceiling"
     )
-    if z > ceiling + 1e-6 or z >= cfg.features.pad_lift_mm + v.min_thickness_mm:
+    if z > ceiling + 1e-6 or cfg.features.pad_lift_mm + v.min_thickness_mm - z < 2.4 - 1e-6:
         raise Rejected("vise exceeds thinnest glass")
     report.travel_mm["vise max Z"] = z
     report.travel_mm["vise to thin glass"] = cfg.features.pad_lift_mm + v.min_thickness_mm - z
@@ -130,14 +127,33 @@ def slot_assembly(
         for sid, root in roots.items():
             report.test(root.apply(sweep), fasteners, f"{sid} {member} travel / stiffener hardware")
     envelopes = {key: root.apply(span) for key, root in roots.items()}
+    minimum = 5.0
     for (key, left), (other, right) in combinations(envelopes.items(), 2):
         report.test(left, right, f"all poses {key} / {other}")
         gap = left.distance_to(right)
-        if gap < cfg.processes[parts[BASE].process].clearance_loose_mm:
+        bb = left.bounding_box()
+        guard = at(
+            plate(bb.size.X + 2 * minimum, bb.size.Y + 2 * minimum, bb.size.Z),
+            bb.center().X,
+            bb.center().Y,
+            bb.min.Z,
+        )
+        report.test(guard, right, f"5 mm margin {key} / {other}")
+        if gap < minimum - 1e-6:
             raise Rejected(f"insufficient release clearance {key} / {other}")
         for station_id in (key, other):
             name = station_id + " release margin"
             report.travel_mm[name] = min(gap, report.travel_mm.get(name, gap))
+    # Reject any active glass crossing a travel edge for any assignment.
+    width, depth = a.x_max - a.x_min, a.y_max - a.y_min
+    outside = at(cut(plate(width * 3, depth * 3, 100), plate(width, depth, 100)), *a.center)
+    profiles = {cfg.phone_for(s).model_id: cfg.phone_for(s) for s in cfg.frame.phone_slots.layout}
+    screens = {
+        key: at(
+            cots.phone_keepouts(p, cfg.features.pad_lift_mm)["screen"], *offsets(cfg, p)["phone"]
+        )
+        for key, p in profiles.items()
+    }
     checked = set()
     for station in cfg.frame.phone_slots.layout:
         sid = station.slot_id
@@ -150,6 +166,8 @@ def slot_assembly(
             <= a.y_max - v.max_height_mm / 2
         ):
             raise Rejected(f"{sid} outside work area")
+        for key, screen in screens.items():
+            report.test(root.apply(screen), outside, f"{sid} {key} / screen outside work area")
         if phone.model_id not in checked:
             for opened in (False, True):
                 verify_phone(cfg, parts, phone, report, opened)
@@ -160,12 +178,12 @@ def slot_assembly(
         for label, obj in zones.items():
             if label not in ("screen", "air"):
                 fixed[f"{sid}_{label}"] = root.apply(at(obj, *pose))
-        # The slot centres correspond to the midpoint of each adjustment.
+        # The stationary base is already modelled in the slot frame.
         centres = [
             (h.point[0], h.point[1], 0.0) for h in deck.holes if h.name.startswith(sid + " base")
         ]
         expected = [
-            (*slot_xy(station, (x - (v.min_width_mm + v.max_width_mm) / 4, y + v.bottom)), 0.0)
+            (*slot_xy(station, (x, y)), 0.0)
             for hole in parts[BASE].holes
             if hole.name.startswith("base M4")
             for x, y, _ in [hole.point]
@@ -205,24 +223,22 @@ def check_seats(cfg: Specs, fixed: dict[str, b.Solid], report: "AssemblyReport")
         base = f"{BASE}_{sid}"
         side = f"{JAW_X}_{sid}"
         top = f"{JAW_Y}_{sid}"
-        x0, y0 = station.xy
-        px, py, _ = offsets(cfg, cfg.phone_for(station))[JAW_X]
-        seat_at(
-            side, [(x0 + px + cfg.vise.rail_mm / 2, y0 + py + y) for y in (18, 72, 120, 30, 52, 90)]
-        )
-        for key, stud in [(base, f"{base}_mount_{i}") for i in range(3)] + [(top, top)]:
-            report.seat(fixed[stud + "_knob"], fixed[key], stud + " / head")
+        for i in range(2):
+            stud = f"{base}_mount_{i}"
+            report.seat(fixed[stud + "_screw"], fixed[base], stud + " countersink")
+            report.seat(fixed[stud + "_nut"], fixed[stud + "_screw"], stud + " thread")
             centre = fixed[stud + "_nut"].bounding_box().center()
-            points = [
-                (centre.X + sign * 4.8, centre.Y)
-                if key == top
-                else (centre.X, centre.Y + sign * 4.8)
-                for sign in (-1, 1)
-            ]
+            points = [(centre.X, centre.Y + sign * 3.0) for sign in (-1, 1)]
             seat_at(stud + "_nut", points, True)
-            seat_at(key, points)
-            report.seat(fixed[stud + "_nut"], fixed[stud + "_knob"], stud + " / M4 engagement")
-        report.seat(fixed[base + "_washer"], fixed[base], base + " thrust")
-        report.seat(fixed[base + "_lead_knob"], fixed[base + "_washer"], base + " wheel")
-        report.seat(fixed[side + "_travelling_nut"], fixed[side], side + " trap")
-        report.seat(fixed[base + "_lead_knob"], fixed[side + "_travelling_nut"], side + " thread")
+            seat_at(base, points)
+        for jaw in (side, top):
+            knob, nut = fixed[jaw + "_knob"], fixed[jaw + "_nut"]
+            report.seat(knob, fixed[jaw], jaw + " head")
+            report.seat(knob, nut, jaw + " thread")
+            c = nut.bounding_box().center()
+            r = (cfg.cots.vise_hardware.neck_width_mm + cfg.cots.vise_hardware.foot_width_mm) / 4
+            bearing = [
+                (c.X + sign * r, c.Y) if jaw == top else (c.X, c.Y + sign * r) for sign in (-1, 1)
+            ]
+            seat_at(jaw + "_nut", bearing, True)
+            seat_at(jaw, bearing)

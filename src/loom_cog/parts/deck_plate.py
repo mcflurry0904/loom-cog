@@ -1,6 +1,6 @@
 """Perforated one-piece sheet. Derive the solid and DXF from the same planar loops."""
 
-from math import cos, radians, sin, sqrt
+from math import cos, radians, sin
 
 import build123d as b
 
@@ -9,7 +9,7 @@ from loom_cog.model import Hole, PartArtifact, Wall
 from loom_cog.primitives import XY, Tools, at, plate
 from loom_cog.specs import DEFAULT_SHEET, Slot, Specs
 
-from .phone_vise import mount_points, offsets
+from .phone_vise import guide_points, lock_point, mount_points, offsets
 
 
 def slot_xy(slot: Slot, point: XY) -> XY:
@@ -34,11 +34,8 @@ def supports(cfg: Specs) -> list[XY]:
 
 
 def stiffener_points(cfg: Specs) -> list[XY]:
-    xs = sorted({s.center_x_mm for s in cfg.frame.phone_slots.layout})
-    return [
-        (x + cfg.frame.deck_plate.stiffener_x_offset_mm, -cfg.frame.deck_plate.stiffener_y_mm)
-        for x in xs
-    ]
+    d = cfg.frame.deck_plate
+    return [(x, -d.stiffener_y_mm) for x in d.stiffener_x_mm]
 
 
 def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
@@ -78,17 +75,19 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
 
     v = cfg.vise
     bolt = c.fasteners["m4"]
-    nut_width = bolt.nut_across_flats_mm + 2 * p.clearance_normal_mm
-    key_width = v.y_key_mm + 2 * p.clearance_normal_mm
+    hw = c.vise_hardware
+    nut_width = hw.neck_width_mm + 2 * p.clearance_normal_mm
+    key_width = v.key_width_mm + 2 * p.clearance_normal_mm
+    if not nut_width < min(hw.neck_width_mm * 2**0.5, hw.foot_width_mm) or hw.neck_height_mm > t:
+        raise ValueError("T nut is not captured by deck")
     spare = f.fillet_mm + p.clearance_loose_mm
-    span = (v.max_width_mm - v.min_width_mm) / 2
-    mid = (v.min_width_mm + v.max_width_mm) / 4
-    travel = v.open_y_mm - v.min_height_mm
-    lock_y = v.bottom + v.min_height_mm + travel / 2 + v.y_lock_mm
+    # Fixed USB cut covers the whole 7 mm shift of the phone centre.
+    usb_span = (v.max_width_mm - v.min_width_mm) / 2
+    usb_x = v.left + (v.max_width_mm + v.min_width_mm) / 4
 
-    # Rounded rectangular pockets keep the flats captive, even at both stops.
-    def track(x: float, y: float, width: float, height: float, label: str) -> None:
-        aperture(at(plate(width, height, t, f.fillet_mm), x, y))
+    def track(x: float, y: float, length: float, width: float, label: str, right: bool) -> None:
+        w, h = (length, width) if right else (width, length)
+        aperture(at(plate(w, h, t, f.fillet_mm), x, y))
         holes.append(Hole(label, (x, y, -t / 2), "Z", bolt.nominal_diameter_mm, t))
 
     for station in cfg.frame.phone_slots.layout:
@@ -96,31 +95,56 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
         usb = phone.usb_port_keepout
         elbow = cots.phone_keepouts(phone, f.pad_lift_mm)["usb_c"]
         port = plate(
-            usb.plug_width_mm + 2 * spare, usb.plug_thickness_mm + 2 * spare, t, f.fillet_mm
+            usb.plug_width_mm + usb_span + 2 * spare,
+            usb.plug_thickness_mm + 2 * spare,
+            t,
+            f.fillet_mm,
         )
-        for i, (dx, dy) in enumerate(mount_points(cfg)):
-            x, y = slot_xy(station, (dx - mid, dy + v.bottom))
+        for i, point in enumerate(mount_points(cfg)):
+            x, y = slot_xy(station, point)
+            aperture(at(tool.bore("m4", t), x, y))
+            holes.append(
+                Hole(
+                    f"{station.slot_id} base {i}", (x, y, -t / 2), "Z", bolt.nominal_diameter_mm, t
+                )
+            )
+        for right in (True, False):
+            if right:
+                travel = v.open_x_mm - v.min_width_mm
+                origin = (v.left + v.min_width_mm + travel / 2, v.bottom)
+                length = v.x_key_length_mm
+                label = station.slot_id + " X"
+            else:
+                travel = v.open_y_mm - v.min_height_mm
+                origin = (v.left + v.top_offset_mm, v.bottom + v.min_height_mm + travel / 2)
+                length = v.y_key_length_mm
+                label = station.slot_id + " Y"
+            x, y = slot_xy(station, origin)
+            dx, dy = lock_point(cfg, right)
             track(
-                x,
-                y,
-                span + 2 * bolt.nut_across_flats_mm / sqrt(3) + 2 * p.clearance_tight_mm,
+                x + dx,
+                y + dy,
+                travel + nut_width + 2 * f.fillet_mm,
                 nut_width,
-                f"{station.slot_id} base {i}",
+                label + " lock",
+                right,
             )
-        x, y = slot_xy(station, (0, lock_y))
-        track(x, y, nut_width, travel + nut_width + 2 * f.fillet_mm, f"{station.slot_id} lock")
-        for sign in (-1, 1):
-            track(
-                x + sign * v.y_key_pitch_mm / 2,
-                y,
-                key_width,
-                travel + key_width + f.adjustment_mm,
-                f"{station.slot_id} key {sign}",
-            )
+            for i, (dx, dy) in enumerate(guide_points(cfg, right)):
+                # Extra travel only at the closing end for pad preload.
+                # The outer end of each key hits the specified full-open stop.
+                play = p.clearance_normal_mm
+                track(
+                    x + dx - (play / 2 if right else 0),
+                    y + dy - (0 if right else play / 2),
+                    travel + length + play,
+                    key_width,
+                    f"{label} key {i}",
+                    right,
+                )
         x, y = slot_xy(
             station,
             (
-                usb.offset_from_center_x_mm,
+                usb_x + usb.offset_from_center_x_mm,
                 v.bottom - usb.elbow_reach_mm + usb.plug_thickness_mm / 2,
             ),
         )
@@ -164,7 +188,7 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
         tuple(holes),
         (
             f"{count} x DIA {diameter:g} vents   /   grid {pitch:g}",
-            "24 base / 8 locks + 16 keys / 8 USB / 6+4 M5",
+            "16 fixed M4 / 16 locks + 32 keys / 8 USB / 6+4 M5",
             f"Sheet {t:g}   /   cut DXF at 1:1",
         ),
         {"M5x12 + 平垫 + 2020 M5 T 母": len(supports(cfg)) + len(stiffener_points(cfg))},

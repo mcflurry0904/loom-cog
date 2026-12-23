@@ -1,4 +1,4 @@
-"""Exterior drive saddles, controller hangers and bolt-on cable eyes."""
+"""Exterior drive saddles and controller hangers."""
 
 import build123d as b
 
@@ -156,51 +156,9 @@ def _hanger(cfg: Specs, process: str) -> PartArtifact:
     )
 
 
-def _clip(cfg: Specs, process: str) -> PartArtifact:
-    f = cfg.features
-    p = cfg.processes[process]
-    c = cfg.cots
-    t = f.lug_mm
-    width = c.extrusion_2020.width_mm - 2 * p.clearance_loose_mm
-    tools = Tools(cfg, p)
-    d = Drill(cfg, process)
-    base = plate(42, width, t, f.fillet_mm)
-    # A closed eye carries a replaceable cable tie. No flexure is printed.
-    eye = slab(
-        18, f.tie_width_mm + 2 * t, width - 2 * t, (9, 0, t + f.tie_width_mm / 2), 2 * f.fillet_mm
-    )
-    stock = join(base, at(tools.key(16), -11), eye)
-    d.add("2020", (-11, 0, (t - f.boss_height_mm) / 2), "Z", "m5", t + f.boss_height_mm)
-    tunnel = slot(f.tie_width_mm, f.tie_length_mm - f.tie_width_mm, width)
-    d.bores.append(at(turn(tunnel, "Y"), 9, width / 2, t + f.tie_width_mm / 2))
-    rail = at(
-        cots.extrusion_2020(c, 50).rotate(b.Axis.Y, 90), -25, 0, -c.extrusion_2020.height_mm / 2
-    )
-    return PartArtifact(
-        "cable_clip_2020",
-        "2020 防转穿带理线扣",
-        d.finish(stock),
-        process,
-        "frame",
-        (
-            Wall("tie roof", (9, 0, 2 * t + f.tie_width_mm / 2), "Z"),
-            Wall("foot", (-5, 7, t / 2), "Z"),
-        ),
-        tuple(d.holes),
-        (
-            f"Single M5   /   keyed {f.boss_height_mm:g} deep",
-            f"Closed tie tunnel {f.tie_length_mm:g} x {f.tie_width_mm:g}",
-            "Insert tie across profile",
-        ),
-        {"M5x8 + 平垫 + 2020 M5 T 母": 1, "2.5 mm 尼龙扎带": 1},
-        {"2020": rail},
-    )
-
-
 def gantry_and_enclosure_kit(cfg: Specs, process: str = DEFAULT_PRINT) -> list[PartArtifact]:
     return [
         _drive(cfg, process, True),
         _drive(cfg, process, False),
         _hanger(cfg, process),
-        _clip(cfg, process),
     ]

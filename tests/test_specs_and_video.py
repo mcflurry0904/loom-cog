@@ -15,7 +15,7 @@ from loom_cog.specs import load_specs
 def test_matrix_and_provenance():
     cfg = load_specs()
     slots = cfg.frame.phone_slots.layout
-    assert [s.xy for s in slots] == [(x, y) for y in (-86, -314) for x in (41, 147, 253, 359)]
+    assert [s.xy for s in slots] == [(x, y) for y in (-88, -312) for x in (44, 148, 252, 356)]
     assert cfg.phone.body.width_mm == 71.5
     assert {
         "solenoid_actuator",

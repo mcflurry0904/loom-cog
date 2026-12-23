@@ -1,73 +1,78 @@
-"""Two identical isolation bars per fan. Origin on the lower rail's top slot."""
+"""Twin hollow standoffs share the fan's two M4 bolts and the 2020 T nuts."""
 
 import build123d as b
 
 from loom_cog import cots
 from loom_cog.model import Hole, PartArtifact, Wall
-from loom_cog.primitives import Tools, at, cut, cylinder, join, plate, window
+from loom_cog.primitives import Tools, at, cut, cylinder, join, plate
 from loom_cog.specs import DEFAULT_PRINT, Specs
 
 
 def fan_mount(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
-    p = cfg.processes[process]
-    f = cfg.features
-    tool = Tools(cfg, p)
-    c = cfg.cots
-    fan = c.cooling_fan_120
-    pad = c.silicone_pad
+    f, c = cfg.features, cfg.cots
+    tool = Tools(cfg, cfg.processes[process])
+    fan, pad = c.cooling_fan_120, c.silicone_pad
     z = cfg.frame.machine.levels_z_mm
     beam = c.extrusion_2020
     height = z.fan_top_z - fan.thickness_mm - z.lower_rail_center_z - beam.height_mm / 2
     top = height - pad.compression_allowance_mm
-    width = fan.width_mm - fan.hole_pitch_mm
-    depth = beam.width_mm - 2 * p.clearance_loose_mm
-    base = f.lug_mm + p.structural_wall_mm
     pitch = fan.hole_pitch_mm / 2
-    posts = []
+    foot = f.fan_foot_mm
+    web = f.fan_web_mm
+    cap = f.lug_mm
+    gap = f.fan_tie_offset_mm
+    # The rings sit in the upper flanges. Only the two narrow ties span the fan.
+    post = join(
+        plate(foot, foot, web, 2 * f.fillet_mm),
+        at(cylinder(f.fan_tube_mm, top - web - cap), z=web),
+        at(plate(foot, foot, cap, 2 * f.fillet_mm), z=top - cap),
+    )
+    post = cut(
+        post,
+        tool.bore("m4", top),
+        at(cylinder(pad.fan_ring_outer_mm, pad.recess), z=top - pad.recess),
+    )
+    bridge = plate(2 * pitch, web, web)
+    stock = join(at(post, -pitch), at(post, pitch), at(bridge, y=-gap), at(bridge, y=gap))
     rings = {}
-    bores = []
     holes = []
-    walls = [Wall("centre bridge", (0, depth / 2 - f.lug_mm / 2, base / 2), "Z")]
+    walls = [Wall("tie", (0, gap, web / 2), "Y"), Wall("tie floor", (0, -gap, web / 2), "Z")]
     for sign in (-1, 1):
         x = sign * pitch
-        post = at(plate(width, depth, top, f.fillet_mm), x)
-        posts.append(post)
-        socket = at(cylinder(pad.fan_ring_outer_mm, pad.recess), x, z=top - pad.recess)
         rings[f"ring_{sign}"] = at(
             cots.sleeve(pad.fan_ring_outer_mm, pad.fan_ring_inner_mm, pad.thickness_mm),
             x,
             z=top - pad.recess,
         )
-        bores.extend([socket, at(tool.bore("m4", top), x)])
         holes.append(
             Hole(f"fan {sign}", (x, 0, top / 2), "Z", c.fasteners["m4"].nominal_diameter_mm, top)
         )
-        bx = sign * (pitch - beam.width_mm)
-        bores.append(at(tool.adjust("m5", base), bx))
-        holes.append(
-            Hole(
-                f"rail {sign}", (bx, 0, base / 2), "Z", c.fasteners["m5"].nominal_diameter_mm, base
-            )
+        walls.extend(
+            [
+                Wall(f"tube {sign}", (x, f.fan_tube_mm / 3, top / 2), "Y"),
+                Wall(
+                    f"ring rim {sign}",
+                    (x, (foot + pad.fan_ring_outer_mm) / 4, top - pad.recess / 2),
+                    "Y",
+                    False,
+                ),
+            ]
         )
-        walls.append(Wall(f"fan post {sign}", (x, 0.4 * depth, top / 2), "Y"))
-    stock = join(plate(fan.width_mm, depth, base, f.fillet_mm), *posts)
-    bores.append(window(2 * (pitch - 2 * beam.width_mm), depth - 2 * f.lug_mm, base, f.fillet_mm))
     return PartArtifact(
         "fan_mount",
-        "12025 风扇隔振横托",
-        cut(stock, *bores),
+        "12025 风扇空心双柱隔振座",
+        stock,
         process,
         "frame",
         tuple(walls),
         tuple(holes),
         (
-            f"2 bars per fan   /   {fan.hole_pitch_mm:g} pitch",
-            "2 x M4 through rubber seats   /   2 x M5 adjustable",
-            f"Rail to fan {height:g}   /   pad pocket depth {pad.recess:g}",
+            f"2 mounts per fan / {fan.hole_pitch_mm:g} pitch",
+            "2 x M4 through fan and hollow posts into rail",
+            f"Rail to fan {height:g} / silicone recess {pad.recess:g}",
         ),
         {
-            "M4x45 + 2020 M4 T 母": 2,
-            "M5x10 + 2020 M5 T 母": 2,
+            "M4x45 + 2020 M4 凸台式 T 母": 2,
             f"{pad.thickness_mm:g} mm 硅胶环 Ø{pad.fan_ring_outer_mm:g} / Ø{pad.fan_ring_inner_mm:g}": 2,
         },
         {

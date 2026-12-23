@@ -29,7 +29,6 @@ GROUPS: dict[str, tuple[str, ...]] = {
         "nema17_corner_mount",
         "idler_corner_mount",
         "control_box_bracket",
-        "cable_clip_2020",
     ),
 }
 

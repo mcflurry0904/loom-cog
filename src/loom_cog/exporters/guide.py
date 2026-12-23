@@ -54,6 +54,7 @@ def guide(job: Build) -> str:
     f, c = cfg.features, cfg.cots
     m = cfg.frame.machine
     z = m.levels_z_mm
+    fan_stack = z.fan_top_z - z.lower_rail_center_z - c.extrusion_2020.height_mm / 2
     levels = drive_levels(cfg)
     stack = cots.IdlerStack(cfg)
     idler = c.gt2_idler_pulley
@@ -84,15 +85,15 @@ def guide(job: Build) -> str:
 将四只配套脚座装在立柱底面，含防滑垫的受载总高按 {c.frame_foot.installed_height_mm:g} 计。先按实际连接方式核对型材端面。未装脚座时，箱体会低于柱底。
 
 1. 柱心 X 为 {m.rails_mm.left:g}/{m.rails_mm.right:g}，机控 Y 为 {m.rails_mm.back:g}/{m.rails_mm.front:g}。按下料表预埋 T 母，角码连接下、中、上三层，梁中心高依次为 {z.lower_rail_center_z - z.deck_top_z:g}、{z.mid_rail_center_z - z.deck_top_z:g}、{z.upper_gantry_rail_z - z.deck_top_z:g}。校对两条对角线和四脚共面，再交叉紧固。
-2. 六台风扇中心按 {"、".join(f"({x:g}, {-y:g})" for x, y in fans(cfg))} 排列。每排在中心前后各 {c.cooling_fan_120.hole_pitch_mm / 2:g} 处装横梁。每台用两根 fan_mount，先锁每根内侧两颗 M5。将硅胶环贴入端部凹位，风扇向上送风，用四颗 M4 穿过风扇和支座锁入梁槽。转动叶轮检查净空。
-3. 中层横档接两根纵托梁，在 Y={cfg.frame.deck_plate.stiffener_y_mm:g} 加一根 2020 中梁，端部用内连接锁到两纵梁。两侧六处和中梁四处各垫 3 mm 硬隔套，预埋 T 母。对照第 3 节提前穿线并装反向法兰母，用十颗 M5 均匀锁板。加载后复测板中央挠度与敲击振动。
+2. 六台风扇中心按 {"、".join(f"({x:g}, {-y:g})" for x, y in fans(cfg))} 排列。每排在中心前后各 {c.cooling_fan_120.hole_pitch_mm / 2:g} 处装横梁。每台用两件 fan_mount，空心柱的硅胶环凹槽朝上，双细筋贴梁面。将硅胶环贴入凹位，风扇向上送风，四颗 M4×45 穿过风扇与支柱，直接锁入两道横梁的 T 母。标称叠高 {fan_stack:g}，螺钉伸入型材槽 {45 - fan_stack:g}，选螺纹起始面接近槽口的凸台式 T 母，按实物检查有效入牙深度、槽底余量和垫环压缩量。转动叶轮检查净空。
+3. 中层横档接两根纵托梁，在 Y={cfg.frame.deck_plate.stiffener_y_mm:g} 加一根 2020 中梁，端部用内连接锁到两纵梁。两侧六处和中梁四处各垫 3 mm 硬隔套，预埋 T 母。对照第 3 节提前穿线并装好固定底座、滑块及方颈 T 母，用十颗 M5 均匀锁板。加载后复测板中央挠度与敲击振动。
 
 ## 3　手机与走线
 
 1. 各槽最大外廓中心为 {slots}，底边在中心前方 {-cfg.vise.bottom:g}。头朝后，USB 口朝前。仅使用实测通过按键、镜头、充电及散热避让检查的机型。左右壁仅在距底 12–24 和 114–126 处高出背面。按采购表给每槽两侧、底部、顶部及六个托点裁贴厚 {c.silicone_pad.thickness_mm:g} 的硅胶，贴后背面标高 {f.pad_lift_mm:g}。
-2. 将 M4 六角螺母从 X 压板右侧嵌入。两根带头光销从右往左穿过压板，试滑后只在底座固定端胶固，销帽内面距左硅胶面 86。手轮从左侧垫上 Ø8 平垫穿过轴座。在轴座右侧装 M4 推入式防脱挡圈，预留 {cfg.processes[job.process].clearance_normal_mm:g} 轴向游隙，再旋入压板内的金属母。检查闭合时伸出螺杆和开到 {cfg.vise.open_x_mm:g} 时的啮合长度。清粉并配锉埋槽，切勿在塑料上攻细牙。
-3. 底座三颗及顶部一颗均从上装入手拧螺钉，法兰母的六角端从下卡进 FR4 长槽，法兰贴紧板底。Y 压块下方两键嵌入两条平行导槽。换机型先松底座三颗，按宽 W 把左硅胶靠面放在槽心左侧 W/2，三颗手拧锁定。宽度相同可保留该基准。
-4. 逆转 X 手轮使压板外移，Y 手轮松一圈后退开压块。手机贴左靠底，先接好向背面下弯的 USB-C，线缆穿板后绑到静止梁。轻转 X 手轮至侧垫贴合，推 Y 块贴顶后拧紧上方滚花头。只需消除游隙，核对六处承托、侧键回弹、镜头悬空、走线与风道。逐台记录玻璃高度。
+2. 在底板装上机架之前，按每槽两个圆孔用 M4×12 沉头螺钉和六角母永久固定左下 L 座。左垫面在槽心左侧 {-cfg.vise.left:g}。检查两处螺钉头低于托耳。此后任何机型都保持底座不动。
+3. 将两只方颈 T 母平放在装配台，肩面朝上，放下底板使方颈分别进入 X、Y 锁紧槽。让出底座紧固件的突出高度。各压块两条凸键装入对应导槽，从正上方各旋入一颗 M4×10 低头手拧螺钉。螺母肩面贴板底，方颈卡在槽内防转。验证旋松一圈仍保持啮合，全程不用手扶板下螺母。
+4. 两个手轮各松一圈，退开压块，手机贴左靠底。沿底边右侧推 X 压块、手指保持轻压并从上拧紧，再推 Y 压块至贴顶锁紧。换机只调这两块，切勿把螺钉完全旋出。USB-C 弯头向背面下穿，线缆绑到静止梁。检查六处承托、侧键回弹、镜头悬空和风道，记录屏幕位置与玻璃高度。
 
 ## 4　CoreXY 与执行头
 
@@ -107,7 +108,7 @@ def guide(job: Build) -> str:
 
 1. 后梁中心装立柱，用 mast_base_gusset 在背面横跨后梁和立柱。顶梁伸向台心，两侧各一片 boom_corner_brace，先找正再对称锁紧。
 2. 先把 sentry_cam_mount 的两处 M5 锁入梁底，再装相机并用正交槽微调。光心高 {stage[2] - cam.body_height_mm - cam.lens_protrusion_mm:g}。用八槽角点实拍检验覆盖与振动，必要时停车拍照，移动横梁本身会穿过全景画面。
-3. 把 M4 母先放入侧挂板背面，沉孔向外。两板跨右侧中、下梁，中心机控 Y 为 {m.motion.controller_y_mm:g}，间距 {c.control_box.mounting_hole_pitch_x_mm:g}。从箱内上螺钉，预留接口插拔区域。下梁两侧分别装三只 cable_clip_2020，防转键入槽并穿扎带，按实物线径选束径。
+3. 把 M4 母先放入侧挂板背面，沉孔向外。两板跨右侧中、下梁，中心机控 Y 为 {m.motion.controller_y_mm:g}，间距 {c.control_box.mounting_hole_pitch_x_mm:g}。从箱内上螺钉，预留接口插拔区域。下梁两侧分别装三只外购注塑 2020 嵌入式理线卡扣，压入型材槽后穿扎带，按实物线径选束径。
 4. 先空载手推、复测最近间距，再验证限位、急停和低速运动。依次做单槽点触、全槽复定位、开关风扇的图像对比和满载温升试验。未通过前暂停批量复制。
 
 {_setting_out(job)}## 验证边界

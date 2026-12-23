@@ -112,17 +112,14 @@ def _kinematics(cfg: Specs, parts: dict[str, PartArtifact]) -> dict[str, object]
                 "bbox_size_mm": [size.X, size.Z, size.Y],
             }
             if name.endswith("knob"):
-                along_x = name == "lead_knob"
                 entry.update(
                     {
-                        "head_center_mm": [bb.min.X + hw.knob_depth_mm / 2, c.Z, -c.Y]
-                        if along_x
-                        else [c.X, bb.max.Z - hw.knob_depth_mm / 2, -c.Y],
-                        "screw_axis": [1, 0, 0] if along_x else [0, -1, 0],
-                        "diameter_mm": hw.lock_diameter_mm if key == JAW_Y else hw.knob_diameter_mm,
+                        "head_center_mm": [c.X, bb.max.Z - hw.knob_depth_mm / 2, -c.Y],
+                        "screw_axis": [0, -1, 0],
+                        "diameter_mm": hw.knob_diameter_mm,
                         "head_depth_mm": hw.knob_depth_mm,
                         "thread": "M4",
-                        "shaft_length_mm": (size.X if along_x else size.Z) - hw.knob_depth_mm,
+                        "shaft_length_mm": hw.lock_length_mm,
                     }
                 )
             stock.append(entry)
@@ -135,23 +132,18 @@ def _kinematics(cfg: Specs, parts: dict[str, PartArtifact]) -> dict[str, object]
         "formula": "position_mm = offset_mm + coefficients @ body_size_mm",
         "space": "absolute slot-local Three.js Y-up, replace instance position_mm",
         "bottom_mm": [0, 0, bottom],
-        BASE: rule((0, 0, bottom), w=-0.5),
-        JAW_X: rule((0, 0, bottom), w=0.5),
-        JAW_Y: rule((0, 0, bottom), h=-1),
-        "phone_center": rule((0, cfg.features.pad_lift_mm, bottom), h=-0.5, t=0.5),
+        "datum_left_bottom_mm": [v.left, 0, bottom],
+        BASE: rule((0, 0, 0)),
+        JAW_X: rule((v.left, 0, bottom), w=1),
+        JAW_Y: rule((v.left + v.top_offset_mm, 0, bottom), h=-1),
+        "phone_center": rule((v.left, cfg.features.pad_lift_mm, bottom), w=0.5, h=-0.5, t=0.5),
         "fully_open": {
-            JAW_X: rule((v.open_x_mm, 0, bottom), w=-0.5),
-            JAW_Y: rule((0, 0, bottom - v.open_y_mm)),
+            JAW_X: rule((v.left + v.open_x_mm, 0, bottom)),
+            JAW_Y: rule((v.left + v.top_offset_mm, 0, bottom - v.open_y_mm)),
         },
         "hardware_local": stock,
         "fully_open_hardware_delta_mm": {
-            BASE: {
-                name: [-cfg.processes[parts[BASE].process].clearance_normal_mm, 0, 0]
-                for name in ("lead_knob", "retainer")
-            }
-            if BASE in parts
-            else {},
-            JAW_Y: {"knob": [0, hw.thread_pitch_mm, 0]},
+            key: {"knob": [0, hw.thread_pitch_mm, 0]} for key in (JAW_X, JAW_Y)
         },
     }
 

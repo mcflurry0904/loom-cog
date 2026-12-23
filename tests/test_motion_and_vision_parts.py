@@ -17,7 +17,7 @@ def motion(cfg):
     return z_head_carriage(cfg) + sentry_boom_kit(cfg) + gantry_and_enclosure_kit(cfg)
 
 
-@pytest.mark.parametrize("i", range(11))
+@pytest.mark.parametrize("i", range(10))
 def test_motion_gates(cfg, motion, i):
     part = motion[i]
     assert part.hardware and part.keepouts

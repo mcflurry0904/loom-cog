@@ -338,8 +338,6 @@ def _frame_joints(
         bracket = placements["control_box_bracket"][i]
         for seat in ("controller", "lower_1", "middle_1"):
             report.seat(fixed[bracket.name], fixed[seat], bracket.name + " / " + seat)
-        for clip in placements["cable_clip_2020"][i * 3 : i * 3 + 3]:
-            report.seat(fixed[clip.name], fixed[f"lower_{i}"], clip.name)
     pitch = box_rail_pitch(cfg)
     z = [h.point[2] for h in parts["control_box_bracket"].holes if h.name == "rail"]
     aligned([(0, 0, max(z) - min(z))], [(0, 0, pitch)], "controller rail pitch")

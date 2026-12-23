@@ -113,7 +113,7 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
     for i, (x, y) in enumerate(supports(cfg) + stiffener_points(cfg)):
         solids[f"spacer_{i}"] = at(spacer, x, y, top)
     fastener = c.fasteners["m5"]
-    washer_t = c.vise_hardware.washer_mm
+    washer_t = cfg.frame.deck_plate.stiffener_washer_mm
     washer = cut(
         cylinder(2 * fastener.nominal_diameter_mm, washer_t),
         cylinder(fastener.clearance_hole_mm, washer_t),

@@ -85,6 +85,10 @@ class Features(Spec):
     tie_length_mm: Length
     tensioner_travel_mm: Length = Field(ge=4)
     pad_lift_mm: Length
+    fan_foot_mm: Length
+    fan_web_mm: Length
+    fan_tube_mm: Length
+    fan_tie_offset_mm: Length
     countersink_angle_deg: float = Field(gt=0, lt=180)
 
 
@@ -100,25 +104,34 @@ class Vise(Spec):
     open_y_mm: Length
     ceiling_mm: Length
     rail_mm: Length
-    left_rail_mm: Length
     web_mm: Length
     ear_mm: Length
     top_ear_mm: Length
     ear_length_mm: Length
     pad_height_mm: Length
-    post_mm: Length
-    post_x_mm: Length
-    bridge_depth_mm: Length
-    bridge_web_mm: Length
-    drive_from_edge_mm: Length
-    guide_spacing_mm: Length
-    shoe_width_mm: Length
+    pad_center_z_mm: Length
+    shoe_depth_mm: Length
+    shoe_inside_mm: Length
+    stop_width_mm: Length
+    stop_offset_mm: Length
+    boss_width_mm: Length
+    boss_height_mm: Length
+    lock_floor_mm: Length
+    x_lock_offset_mm: Length
+    x_lock_depth_mm: Length
     y_lock_mm: Length
-    y_floor_mm: Length
-    y_key_mm: Length
+    key_width_mm: Length
+    x_key_length_mm: Length
+    x_key_offset_mm: Length
+    y_key_length_mm: Length
     y_key_pitch_mm: Length
     y_sole_width_mm: Length
     y_sole_depth_mm: Length
+    top_offset_mm: Length
+
+    @property
+    def left(self) -> float:
+        return -self.max_width_mm / 2
 
     @property
     def bottom(self) -> float:
@@ -292,21 +305,15 @@ class Bridge(Component):
 class ViseHardware(Component):
     knob_diameter_mm: Length
     knob_depth_mm: Length
-    washer_mm: Length
-    lead_length_mm: Length
-    retainer_diameter_mm: Length
-    retainer_thickness_mm: Length
     thread_pitch_mm: Length
-    pin_diameter_mm: Length
-    pin_length_mm: Length
-    pin_cap_mm: Length
-    pin_head_mm: Length
-    flange_diameter_mm: Length
-    flange_thickness_mm: Length
-    hex_height_mm: Length
-    lock_diameter_mm: Length
     lock_length_mm: Length
+    neck_width_mm: Length
+    neck_height_mm: Length
+    foot_width_mm: Length
+    foot_length_mm: Length
+    foot_thickness_mm: Length
     mount_length_mm: Length
+    flat_head_mm: Length
 
 
 class Cots(Spec):
@@ -494,7 +501,8 @@ class Deck(Spec):
     vent_hole_diameter_mm: Length
     vent_grid_pitch_mm: Length
     stiffener_y_mm: Length
-    stiffener_x_offset_mm: Length
+    stiffener_washer_mm: Length
+    stiffener_x_mm: list[Length] = Field(min_length=4, max_length=4)
 
 
 class Fans(Spec):

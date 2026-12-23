@@ -5,7 +5,7 @@
 ## 1. 工艺分工原则
 
 - **结构受力件与防反光件 -> MJF / SLS PA12 黑色尼龙（`.step`）**：
-  - 适用零件：`phone_vise` 三件套、`z_carriage_plate`、`solenoid_mount`、`hand_cam_bracket`、`mast_base_gusset`、`boom_corner_brace`、`sentry_cam_mount`、`nema17_corner_mount`、`idler_corner_mount`、`control_box_bracket`、`fan_mount`、`cable_clip_2020`。
+  - 适用零件：`phone_vise` 三件套、`z_carriage_plate`、`solenoid_mount`、`hand_cam_bracket`、`mast_base_gusset`、`boom_corner_brace`、`sentry_cam_mount`、`nema17_corner_mount`、`idler_corner_mount`、`control_box_bracket`、`fan_mount`。理线卡扣采购 2020 槽用注塑标准件。
   - 原因：PA12 尼龙各向同性强（无 FDM 层纹脆断）、耐温高（手机长期运行 45~55°C 不蠕变变形）、表面哑光黑彻底杜绝反光干扰 `sentry` / `hand` 视觉定位。
 - **低成本验证试片 -> SLA 韧性树脂或 MJF PA12（`.step`）**：
   - 适用零件：`fit_test_coupon`（建议直接和未来主力工艺一致，打 PA12 试片最真实）。

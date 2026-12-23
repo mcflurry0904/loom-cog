@@ -99,6 +99,10 @@ features:
   clamp_floor_mm: 2.5
   lug_mm: 4.0
   pad_lift_mm: 4.5
+  fan_foot_mm: 16.5
+  fan_web_mm: 3.0
+  fan_tube_mm: 12.0
+  fan_tie_offset_mm: 5.0
   countersink_angle_deg: 90.0
   faceplate_mm: 4.0
   heavy_plate_mm: 6.0
@@ -114,26 +118,31 @@ vise:
   min_thickness_mm: 7.4
   max_thickness_mm: 10.5
   bump_limit_mm: 4.0
-  open_x_mm: 81.5
+  open_x_mm: 82.0
   open_y_mm: 174.0
-  ceiling_mm: 11.5
+  ceiling_mm: 9.5
   rail_mm: 4.5
-  left_rail_mm: 10.5
-  web_mm: 4.0
+  web_mm: 3.0
   ear_mm: 9.0
   top_ear_mm: 3.5
   ear_length_mm: 14.0
-  pad_height_mm: 4.0
-  post_mm: 7.0
-  post_x_mm: 53.0
-  bridge_depth_mm: 25.2
-  bridge_web_mm: 6.0
-  drive_from_edge_mm: 12.6
-  guide_spacing_mm: 16.6
-  shoe_width_mm: 9.0
+  pad_height_mm: 3.0
+  pad_center_z_mm: 7.0
+  shoe_depth_mm: 18.0
+  shoe_inside_mm: 19.0
+  stop_width_mm: 12.0
+  stop_offset_mm: 14.0
+  boss_width_mm: 10.0
+  boss_height_mm: 4.35
+  lock_floor_mm: 4.5
+  x_lock_offset_mm: 4.5
+  x_lock_depth_mm: 10.0
   y_lock_mm: 12.0
-  y_floor_mm: 5.5
-  y_key_mm: 4.0
+  key_width_mm: 4.0
+  x_key_length_mm: 7.0
+  x_key_offset_mm: 0.5
+  y_key_length_mm: 9.0
   y_key_pitch_mm: 26.0
   y_sole_width_mm: 34.0
   y_sole_depth_mm: 20.0
+  top_offset_mm: 36.0

@@ -1,6 +1,6 @@
 # Loom Cog 数字孪生挂载契约 2.0.0
 
-入口为 `dist/twin/manifest.json`，压缩包为 `dist/twin.zip`。同一份 STEP 母体生成 16 个定制件 GLB。场景清单包含 9 种机架件、4 种滑车件和 3 种槽位件，共 57 个挂载实例。公差试片只进制造包。
+入口为 `dist/twin/manifest.json`，压缩包为 `dist/twin.zip`。同一份 STEP 母体生成 15 个定制件 GLB。场景清单包含 8 种机架件、4 种滑车件和 3 种槽位件，共 51 个挂载实例。公差试片只进制造包。
 
 ## 坐标与父节点
 
@@ -8,11 +8,11 @@
 
 | anchor | 父节点定位 | 子件 |
 |---|---|---|
-| frame | 行程左后角的台面点 [0,0,0] | 底板、风扇支架、立柱底座、臂架、相机座、电机座、张紧座、电控支架、线夹 |
+| frame | 行程左后角的台面点 [0,0,0] | 底板、风扇支架、立柱底座、臂架、相机座、电机座、张紧座、电控支架 |
 | carriage | 笔轴与 X 导轨高度的交点，机控位置加 [0,146,0] | 背板、电磁铁座、手眼支架、线束固定座 |
 | slot | 80 × 172 最大手机包络在底板上的投影中心 | 每槽一个基座、一个 X 压板和一个 Y 压块 |
 
-`anchor_bindings.slot.stations` 以 `slot_id` 关联实例，含 `model_id`、`verified`、`body_size_mm` 和位姿。机顶向后，对应局部 −Z，USB 端向前。两排中心 Z 为 86、314，每排 X 为 41、147、253、359。槽心在台面上，场景 Y 为 0。第一排底边 Z=172，第二排 Z=400。此版改变了 v1 的槽心、间距与抬高基准。导入端应以本清单重建父节点。
+`anchor_bindings.slot.stations` 以 `slot_id` 关联实例，含 `model_id`、`verified`、`body_size_mm` 和位姿。机顶向后，对应局部 −Z，USB 端向前。两排中心 Z 为 88、312，每排 X 为 44、148、252、356。槽心在台面上，场景 Y 为 0。第一排底边 Z=174，第二排 Z=398。固定底座版本保留 2.0.0，更新了槽心、夹具几何和运动系数。导入端须一起更换 GLB 与清单，以新清单重建父节点。
 
 ## 单槽运动学
 
@@ -20,10 +20,10 @@
 
 | 字段 | 闭合的 [X,Y,Z] | 完全松开 |
 |---|---|---|
-| `phone_vise_base` | [−W/2, 0, 86] | 保持 |
-| `phone_vise_jaw_x` | [W/2, 0, 86] | [81.5−W/2, 0, 86] |
-| `phone_vise_jaw_y` | [0, 0, 86−H] | [0, 0, −88] |
-| `phone_center` | [0, 4.5+T/2, 86−H/2] | 保持至取走 |
+| `phone_vise_base` | [0, 0, 0] | 保持 |
+| `phone_vise_jaw_x` | [W−40, 0, 86] | [42, 0, 86] |
+| `phone_vise_jaw_y` | [−4, 0, 86−H] | [−4, 0, −88] |
+| `phone_center` | [W/2−40, 4.5+T/2, 86−H/2] | 保持至取走 |
 
 ```js
 function placeSlot(node, phone, parts, rules, size, release = 0) {
@@ -45,9 +45,9 @@ function placeSlot(node, phone, parts, rules, size, release = 0) {
 }
 ```
 
-`node` 为已按 station 定位的独立槽位组，`phone` 的原点在机身几何中心。缩小机宽时，现实中须手调底座横移量后锁紧，夹紧时左靠山固定。机身中心始终与槽心同 X，尺寸变化只沿底边往机顶延伸。夹持点以硅胶面为零，模型取未压缩值。厚度只改变机身高度和落笔行程。
+`node` 为已按 station 定位的独立槽位组，`phone` 的原点在机身几何中心。底座网格自带固定基准的位置，所有尺寸及开度下局部位移均为零。左下硅胶靠面交点的台面投影 `datum_left_bottom_mm` 为 [−40,0,86]。机宽改变，机身中心沿 X 移动半个宽度差。顶块导轨固定在距左侧 36 mm 处。夹持点以硅胶面为零，模型取未压缩值。厚度只改变机身高度和落笔行程。
 
-`hardware_local` 各项的 `parent_part_id` 指向同槽定制件。按父件原点使用 `bbox_center_mm`、`bbox_size_mm` 放置硅胶等外购件。滚花件另给 `head_center_mm`、`diameter_mm`、`head_depth_mm`、`screw_axis`、`shaft_length_mm`。轴向从头部指向螺杆。X 手轮留在基座，埋母随 X 压板，顶部手轮随 Y 压块。全松时还应对五金局部位置加上 `fully_open_hardware_delta_mm` 中对应父件及五金名称的向量。X 丝杆与挡圈退至轴向止点，Y 手轮上升一个螺距。外购件精确包络可查 `dist/review/assembly_reference.step`。
+`hardware_local` 各项的 `parent_part_id` 指向同槽定制件。按父件原点使用 `bbox_center_mm`、`bbox_size_mm` 放置硅胶等外购件。滚花件另给 `head_center_mm`、`diameter_mm`、`head_depth_mm`、`screw_axis`、`shaft_length_mm`。轴向从头部指向螺杆。两只手轮分别随 X、Y 压块移动，螺杆均指向场景 −Y。全松时还应对五金局部位置加上 `fully_open_hardware_delta_mm` 中对应父件及五金名称的向量。两个手轮均上升一个螺距 0.7 mm，方颈 T 母始终贴底。外购件精确包络可查 `dist/review/assembly_reference.step`。
 
 ## 光学、限位与验证
 
