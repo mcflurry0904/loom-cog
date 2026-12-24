@@ -16,7 +16,7 @@
 
 ## 核心能力
 
-- **真实制造优先（面向淘宝 / 嘉立创代加工）**：基于 Python `build123d`（OpenCascade B-Rep 工业内核），原生导出无损解析曲面 `.step`（SLS/MJF 尼龙、SLA 韧性树脂）与 `.dxf`（激光切割板材），零手工画图、零网格破面。
+- **真实制造优先（面向淘宝 / 嘉立创代加工）**：基于 Python `build123d`（OpenCascade B-Rep 工业内核），原生导出无损解析曲面 `.step`（V1 黑色 FDM PETG）与 `.dxf`（激光切割板材），零手工画图、零网格破面。
 - **从理想视频到真实装配**：以 `references/virtual-loom-3d-demo.mp4` 为视觉参考蓝图，把理想化拼接结构拆解为 6 大可制造子系统与首单公差试片（Fit-Test Coupon）。
 - **硬件自动化单测（pytest 物理门禁）**：用代码做水密校验、布尔求交零干涉校验（避让屏幕、侧键、镜头凸起、USB-C 线缆、压头行程与相机 FOV）、孔距对齐校验与克重估价。
 - **双路编译（工厂包 + 数字孪生包）**：同一份参数化源码同时生成 `dist/manufacture/`（先试片与实测，再批量）与 `dist/twin/`（符合 `virtual-loom-3d` 坐标系与 `frame` / `carriage` / `slot` 锚点契约的 `.glb` + `manifest.json`）。
@@ -52,22 +52,28 @@ uv pip install --python .venv\Scripts\python.exe -c requirements-win-py312.txt -
 .\.venv\Scripts\Activate.ps1
 loom-cog validate-specs
 loom-cog inspect-video
-loom-cog coupon --process taobao_mjf_pa12
+loom-cog coupon --process taobao_fdm_petg
 loom-cog check --part phone_vise
 loom-cog build --part z_head_carriage --export-twin
 loom-cog check --all
-loom-cog build --all --process taobao_mjf_pa12 --export-twin
+loom-cog build --all --process taobao_fdm_petg --export-twin
 ```
 
 - 仅手动复核视频时需要本机 ffmpeg 和原片。抽帧索引在 `workspace/video_frames/index.json`。缺片时提示并正常退出。见[影像分析](reports/video_analysis.md)。
 - `--part` 接受单件 ID 或套件名。选件默认输出到 `dist/selected/<ID>/`。可用 `--output` 指定独立目录。单件检查只验证本件，整机发布需跑 `--all`。
-- 试片单独编译到 `dist/manufacture/fit_test_coupon/`。首单用与批量相同的工艺。用实物更新 `specs/cots.yaml`、`specs/phones/`、`specs/processes.yaml` 后重新全量编译，确保询价包也已更新。外购预算假设在 `specs/purchasing.yaml`。
+- 试片单独编译到 `dist/manufacture/tolerance_coupon/`。首单用与批量相同的工艺。用实物更新 `specs/cots.yaml`、`specs/phones/`、`specs/processes.yaml` 后重新全量编译，确保询价包也已更新。外购预算假设在 `specs/purchasing.yaml`。
 
-### 八槽混装与顶置手拧压块
+### 八槽混装与顶置内六角压块
 
 每槽复用 `phone_vise_base`、`phone_vise_jaw_x` 和 `phone_vise_jaw_y`。机身宽 66–80、长 135–172、厚 7.4–10.5 mm，背摄突出不超过 4 mm。尺寸符合还需核对键位、镜组、底边接口和散热区。四款样机为标称档案。旧版两份 6.7 英寸模板留作历史比对，其右键禁区与上侧压垫相交，不能直接套用。
 
-每槽两个 M4 沉头螺钉永久锁住左下 L 座。手机贴左靠底，X、Y 压块各用两个底键在 FR4 上滑动。换机时从上方松开两颗 M4 滚花螺钉各一圈，移开并重新推紧两块，单手拧紧。方颈 T 母在槽内防转。六个托点将背面抬高 4.5 mm，中央悬空。下料、手轮安装顺序、线束和按厚度限程详见[装配手册](dist/manufacture/ASSEMBLY_GUIDE.md)。
+每槽两个 M4 沉头螺钉永久锁住左下 L 座。手机贴左靠底，X、Y 压块各用两个底键在哑光黑亚克力板上滑动。换机时从上方松开两颗 M4 内六角螺钉各一圈，移开并重新推紧两块，从顶部复锁。方颈 T 母在槽内防转。六个托点将背面抬高 4.5 mm，中央悬空。下料、螺钉安装顺序、线束和按厚度限程详见[装配手册](dist/manufacture/ASSEMBLY_GUIDE.md)。
+
+### V1 走线和光学边界
+
+3 mm 亚克力板上的 8 个 R4 窗按各槽手机内缩 9 mm 放样，原全行程槽附近留实料。8 个 14 × 6 mm 穿线槽中心在底端靠山前方 4 mm。双层电控挂架锁在右前底框，X、Y 两个折返段随动。详见[走线数据](docs/TWIN_CONTRACT.md)。全景拍摄按机控 Y=0 停车姿态校验，行进时原始视锥内会出现横梁和扁线。
+
+安装了同级前端依赖时可选运行 `node scripts/smoke_consumer.cjs`。它只读加载现有 Three.js 模块，在内存里验证两次挂载和换机，不启动服务。旧版消费端自行绘制电控模块，只识别三个父节点。附加的单轴随动和走线数据需消费端支持。
 
 ### 试片与实测数据
 
@@ -82,14 +88,14 @@ loom-cog check --specs workspace\sample-01 --all
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1 -SpecRoot workspace\sample-01 -OutputRoot workspace\sample-01-out
 ```
 
-`build` 也接受 `--specs` 和 `--output`。脚本从仓库根解析相对路径，先按仓库基准运行回归测试，再用指定批次校验、编译并审核实际产物。每个批次单独设输出目录，避免新价格和旧询价单混用。从 `43e8bea` 迁移时，请先在本仓库内归档原 `dist`，或用 `-OutputRoot` 指定新目录。发布器保留旧文件，审计会拒绝含旧打印卡扣的批次。若更换手机，将机型 YAML 放进该批次的 `phones/`，在 `machine_frame.yaml` 的每行槽位上设置 `phone_spec`。未填写时使用 `default_phone_spec`。每台手机的禁区由自身档案给出，选定新机型后请跑整机检查。
+`build` 也接受 `--specs` 和 `--output`。脚本从仓库根解析相对路径，先按仓库基准运行回归测试，再用指定批次校验、编译并审核实际产物。每个批次单独设输出目录，避免新价格和旧询价单混用。从 `a50fcaa` 迁移时，请先在本仓库内归档原 `dist`，或用 `-OutputRoot` 指定新目录。发布器保留旧文件，审计会拒绝含退役零件的批次。若更换手机，将机型 YAML 放进该批次的 `phones/`，在 `machine_frame.yaml` 的每行槽位上设置 `phone_spec`。未填写时使用 `default_phone_spec`。每台手机的禁区由自身档案给出，选定新机型后请跑整机检查。
 
 ### 全量输出与下单顺序
 
 | 顺序 | 文件 | 用途 |
 |---|---|---|
 | 1 | [总采购表](dist/manufacture/MASTER_BOM.md) · [复核记录表](reports/measurement_record.md) · [装配手册](dist/manufacture/ASSEMBLY_GUIDE.md) | 核对标准件、五金、裁垫、型材下料和待测项 |
-| 2 | [公差试片](dist/orders/00_coupon.zip) | 首单只打这一件，试插 M3/M4/M5、螺母和防转键 |
+| 2 | [公差试片](dist/orders/00_coupon.zip) | 可选单独打样。整单已含同一试片，请勿重复下单。试插 M3/M4/M5、螺母和防转键 |
 | 3 | [整机图](dist/review/assembly.png) · [参考装配 STEP](dist/review/assembly_reference.step) | 检查台面、头部和槽位关系，含简化外购包络，仅供装配参考 |
 | 4 | [结构件](dist/orders/01_print.zip) · [底板](dist/orders/02_sheet.zip) | 校准后分开询价，先试一槽和执行头。按各自 ORDER.txt 数量核对，避免 STEP 与 3MF 重复计件 |
 | 5 | [挂载包](dist/twin.zip) · [场景清单](dist/twin/manifest.json) | 使用 [Three.js 锚点约定](docs/TWIN_CONTRACT.md)，按 v2 槽心和机身尺寸装载 |

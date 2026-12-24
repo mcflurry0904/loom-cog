@@ -32,6 +32,14 @@ class Build:
         return round(sum(self.count(k) * r.unit_price_cny for k, r in self.reports.items()), 2)
 
     @property
+    def print_mass(self) -> float:
+        return sum(
+            self.count(k) * r.mass_g
+            for k, r in self.reports.items()
+            if self.cfg.processes[self.parts[k].process].category == "3d_print"
+        )
+
+    @property
     def mass(self) -> float:
         return sum(self.count(k) * r.mass_g for k, r in self.reports.items())
 
@@ -39,7 +47,7 @@ class Build:
 def check(cfg: Specs, process: str, part: str | None = None) -> Build:
     parts = catalogue(cfg, process, part)
     reports = {k: inspect(p, cfg) for k, p in parts.items()}
-    placements = layout(cfg)
+    placements = layout(cfg, process)
     scene: dict[str, b.Solid] = {}
     assembly = (
         verify_machine(cfg, parts, placements, process, scene=scene) if part is None else None

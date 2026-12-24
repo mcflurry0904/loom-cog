@@ -6,7 +6,6 @@ from loom_cog.model import PartArtifact
 from loom_cog.specs import DEFAULT_PRINT, DEFAULT_SHEET, Specs
 
 from .deck_plate import deck_plate
-from .fan_mount import fan_mount
 from .fit_test_coupon import fit_test_coupon
 from .gantry_and_enclosure_kit import gantry_and_enclosure_kit
 from .phone_vise import phone_vise
@@ -14,10 +13,9 @@ from .sentry_boom_kit import sentry_boom_kit
 from .z_head_carriage import z_head_carriage
 
 GROUPS: dict[str, tuple[str, ...]] = {
-    "fit_test_coupon": ("fit_test_coupon",),
+    "tolerance_coupon": ("tolerance_coupon",),
     "phone_vise": ("phone_vise_base", "phone_vise_jaw_x", "phone_vise_jaw_y"),
     "deck_plate": ("deck_plate",),
-    "fan_mount": ("fan_mount",),
     "z_head_carriage": (
         "z_carriage_plate",
         "solenoid_mount",
@@ -28,7 +26,8 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "gantry_and_enclosure_kit": (
         "nema17_corner_mount",
         "idler_corner_mount",
-        "control_box_bracket",
+        "open_electronics_mount",
+        "y_rail_harness_clip",
     ),
 }
 
@@ -36,16 +35,17 @@ GROUPS: dict[str, tuple[str, ...]] = {
 def catalogue(
     cfg: Specs, process: str = DEFAULT_PRINT, part: str | None = None
 ) -> dict[str, PartArtifact]:
+    if part == "fit_test_coupon":
+        part = "tolerance_coupon"
     if process not in cfg.processes:
         raise ValueError(f"unknown process {process}")
     sheet_only = cfg.processes[process].category == "sheet_cut"
     if sheet_only and part != "deck_plate":
         raise ValueError("sheet process requires --part deck_plate")
     builders: dict[str, Callable[[], list[PartArtifact]]] = {
-        "fit_test_coupon": lambda: [fit_test_coupon(cfg, process)],
+        "tolerance_coupon": lambda: [fit_test_coupon(cfg, process)],
         "phone_vise": lambda: list(phone_vise(cfg, process)),
         "deck_plate": lambda: [deck_plate(cfg, process if sheet_only else DEFAULT_SHEET)],
-        "fan_mount": lambda: [fan_mount(cfg, process)],
         "z_head_carriage": lambda: z_head_carriage(cfg, process),
         "sentry_boom_kit": lambda: sentry_boom_kit(cfg, process),
         "gantry_and_enclosure_kit": lambda: gantry_and_enclosure_kit(cfg, process),

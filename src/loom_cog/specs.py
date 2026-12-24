@@ -9,8 +9,8 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic import PositiveFloat as Length
 
-DEFAULT_PRINT = "taobao_mjf_pa12"
-DEFAULT_SHEET = "taobao_laser_fr4"
+DEFAULT_PRINT = "taobao_fdm_petg"
+DEFAULT_SHEET = "taobao_laser_acrylic"
 SPECS = Path("specs")
 Screw = Literal["m3", "m4", "m5"]
 Offset = Annotated[float, Field(ge=0)]
@@ -85,10 +85,18 @@ class Features(Spec):
     tie_length_mm: Length
     tensioner_travel_mm: Length = Field(ge=4)
     pad_lift_mm: Length
-    fan_foot_mm: Length
-    fan_web_mm: Length
-    fan_tube_mm: Length
-    fan_tie_offset_mm: Length
+    vent_inset_mm: Length = Field(ge=8, le=10)
+    vent_radius_mm: Length = Field(ge=4, le=5)
+    acrylic_web_mm: Length = Field(ge=6)
+    edge_slot_travel_mm: Length
+    charge_span_mm: Length
+    charge_width_mm: Length
+    charge_offset_mm: Length
+    rack_width_mm: Length
+    rack_depth_mm: Length
+    rack_web_mm: Length
+    rack_ear_mm: Length
+    loom_clamp_length_mm: Length
     countersink_angle_deg: float = Field(gt=0, lt=180)
 
 
@@ -183,6 +191,7 @@ class Fastener(Provenance):
 
 
 class Rail(Component):
+    guide_length_mm: Length
     rail_width_mm: Length
     rail_height_mm: Length
     carriage_length_mm: Length
@@ -265,35 +274,39 @@ class Sentry(Camera):
     body_height_mm: Length
 
 
-class Fan(Component):
-    width_mm: Length
-    depth_mm: Length
-    thickness_mm: Length
-    hole_pitch_mm: Length
-    hole_diameter_mm: Length
-
-
 class Pad(Component):
     thickness_mm: Length
     compression_allowance_mm: Length
-    fan_ring_outer_mm: Length
-    fan_ring_inner_mm: Length
 
     @property
     def recess(self) -> float:
         return self.thickness_mm - self.compression_allowance_mm
 
 
-class Enclosure(Component):
-    width_mm: Length
-    depth_mm: Length
-    height_mm: Length
-    mounting_hole_pitch_x_mm: Length
-    mounting_hole_pitch_z_mm: Length
+class Harness(Component):
+    width_mm: Length = Field(ge=10, le=12)
+    thickness_mm: Length = Field(ge=3, le=4)
+    fold_radius_mm: Length
+    strip_mm: Length
+    charge_diameter_mm: Length
+    lead_diameter_mm: Length
+
+
+Dimensions = Annotated[list[Length], Field(min_length=3, max_length=3)]
+
+
+class Electronics(Component):
+    psu_mm: Dimensions
+    grbl_mm: Dimensions
+    buck_mm: Dimensions
+    spark_mm: Dimensions
+    gateway_mm: Dimensions
+    switch_mm: Dimensions
+    standoff_mm: Length
 
 
 class Bridge(Component):
-    guide_length_mm: Length
+    clip_pitch_mm: Length
     width_mm: Length
     depth_mm: Length
     height_mm: Length
@@ -330,9 +343,9 @@ class Cots(Spec):
     solenoid_actuator: Solenoid
     hand_camera_uvc: Hand
     sentry_camera_4k: Sentry
-    cooling_fan_120: Fan
+    harness: Harness
     silicone_pad: Pad
-    control_box: Enclosure
+    electronics: Electronics
 
     @model_validator(mode="after")
     def check_cots(self) -> Self:
@@ -393,6 +406,7 @@ class Button(Spec):
 
 class Port(Spec):
     offset_from_center_x_mm: float
+    cable_diameter_mm: Length = 3.0
     plug_width_mm: Length
     plug_thickness_mm: Length
     plug_and_bend_length_mm: Length
@@ -465,7 +479,6 @@ class Envelope(Spec):
 
 class Levels(Spec):
     lower_rail_center_z: Length
-    fan_top_z: Length
     mid_rail_center_z: Length
     deck_bottom_z: Length
     deck_top_z: Length
@@ -482,7 +495,6 @@ class Motion(Spec):
     pulley_height_mm: Length
     rear_station_from_post_mm: Length
     front_station_from_post_mm: Length
-    controller_y_mm: Length
 
 
 class Machine(Spec):
@@ -498,18 +510,9 @@ class Deck(Spec):
     width_x_mm: Length
     depth_y_mm: Length
     thickness_mm: Length
-    vent_hole_diameter_mm: Length
-    vent_grid_pitch_mm: Length
     stiffener_y_mm: Length
     stiffener_washer_mm: Length
     stiffener_x_mm: list[Length] = Field(min_length=4, max_length=4)
-
-
-class Fans(Spec):
-    rows: Literal[2]
-    cols: Literal[3]
-    spacing_x_mm: Length
-    spacing_y_mm: Length
 
 
 class Slot(Spec):
@@ -532,7 +535,6 @@ class Slots(Spec):
 class Frame(Spec):
     machine: Machine
     deck_plate: Deck
-    cooling_fans: Fans
     phone_slots: Slots
 
 
@@ -543,6 +545,7 @@ class Allowance(Spec):
 
 
 class Purchasing(Provenance):
+    gateway: Allowance
     extrusion_cny_per_m: Offset
     lines: list[Allowance] = Field(min_length=1)
 
@@ -589,7 +592,6 @@ class Specs(Spec):
             or self.processes[DEFAULT_PRINT].category != "3d_print"
             or abs(z.deck_top_z - z.deck_bottom_z - f.deck_plate.thickness_mm) > 1e-6
             or not z.lower_rail_center_z
-            < z.fan_top_z
             < z.mid_rail_center_z
             < z.deck_bottom_z
             < z.deck_top_z

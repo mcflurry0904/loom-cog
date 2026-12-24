@@ -57,8 +57,8 @@ try {
         $auditArgs = @('--root', $OutputRoot)
     }
     Invoke-LoomGate 'loom-cog' (@('validate-specs') + $profileArgs)
-    Invoke-LoomGate 'loom-cog' (@('coupon', '--process', 'taobao_mjf_pa12') + $profileArgs + $outputArgs)
-    Invoke-LoomGate 'loom-cog' (@('build', '--all', '--process', 'taobao_mjf_pa12', '--export-twin') + $profileArgs + $outputArgs)
+    Invoke-LoomGate 'loom-cog' (@('coupon', '--process', 'taobao_fdm_petg') + $profileArgs + $outputArgs)
+    Invoke-LoomGate 'loom-cog' (@('build', '--all', '--process', 'taobao_fdm_petg', '--export-twin') + $profileArgs + $outputArgs)
     Invoke-LoomGate 'python' (@('scripts/audit_release.py') + $profileArgs + $auditArgs)
     Write-Host 'All Loom Cog gates passed.'
 }

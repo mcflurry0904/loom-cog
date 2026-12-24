@@ -5,7 +5,7 @@ from math import radians, sqrt, tan
 
 import build123d as b
 
-from loom_cog.primitives import at, cut, cylinder, join, pattern, plate
+from loom_cog.primitives import at, cut, cylinder, join, plate
 from loom_cog.specs import Camera, Cots, Hand, PhoneSpec, Sentry, Specs
 
 
@@ -56,9 +56,8 @@ def phone_keepouts(p: PhoneSpec, lift: float) -> dict[str, b.Solid]:
     thick = u.plug_thickness_mm
     drop = u.plug_and_bend_length_mm - reach
     plug = at(plate(u.plug_width_mm, reach, thick), x, -(h + reach) / 2, (t - thick) / 2)
-    leg = at(
-        plate(u.plug_width_mm, thick, drop), x, -h / 2 - reach + thick / 2, (t - thick) / 2 - drop
-    )
+    dia = u.cable_diameter_mm
+    leg = at(cylinder(dia, drop), x, -h / 2 - reach + dia / 2, (t - thick) / 2 - drop)
     v = p.thermal_vent_zone
     air = at(plate(w - 2 * v.margin_x_mm, h - 2 * v.margin_y_mm, lift), z=-lift)
     zones = {"screen": screen, "camera_bump": camera, "usb_c": join(plug, leg), "air": air}
@@ -112,13 +111,6 @@ def sentry_field(cam: Sentry, distance: float) -> b.Solid:
     width = 2 * distance * tan(radians(cam.fov_half_angle_deg))
     image = b.Face.make_rect(width, width / cam.sensor_aspect, b.Plane((0, 0, -distance)))
     return b.Solid.make_loft([image.outer_wire(), b.Vertex(0, 0, 0)], ruled=True)
-
-
-def fan_120(c: Cots) -> b.Solid:
-    fan = c.cooling_fan_120
-    stock = plate(fan.width_mm, fan.depth_mm, fan.thickness_mm)
-    hole = cylinder(fan.hole_diameter_mm, fan.thickness_mm)
-    return cut(stock, *(at(hole, x, y) for x, y in pattern(fan.hole_pitch_mm, fan.hole_pitch_mm)))
 
 
 def mgn12h(c: Cots) -> b.Solid:
@@ -222,9 +214,3 @@ def drive_pulley(cfg: Specs) -> b.Solid:
     ):
         raise ValueError("pulley cannot seat on motor shaft")
     return at(sleeve(p.outer_diameter_mm, p.bore_diameter_mm, p.total_height_mm), z=z)
-
-
-def control_box(c: Cots) -> b.Solid:
-    """Width along Y. Inner mounting face at X=0."""
-    s = c.control_box
-    return at(plate(s.depth_mm, s.width_mm, s.height_mm), x=s.depth_mm / 2, z=-s.height_mm / 2)

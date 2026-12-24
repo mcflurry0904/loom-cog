@@ -12,10 +12,9 @@ from loom_cog.assemblies.vise import installed, verify_phone
 from loom_cog.checks import aligned, clearance, inspect
 from loom_cog.exporters.single import write_dxf
 from loom_cog.parts.deck_plate import deck_plate, slot_xy
-from loom_cog.parts.fan_mount import fan_mount
 from loom_cog.parts.phone_vise import BASE, JAW_X, JAW_Y, offsets, phone_vise
-from loom_cog.primitives import at, pattern, plate
-from loom_cog.specs import DEFAULT_PRINT, DEFAULT_SHEET
+from loom_cog.primitives import at, plate
+from loom_cog.specs import DEFAULT_PRINT
 
 
 @pytest.fixture(scope="session")
@@ -146,10 +145,10 @@ def test_exact_dxf(tmp_path, deck):
     size = bbox.extents(model).size
     assert tuple(size) == pytest.approx((460, 460, 0))
     entities = Counter(e.dxftype() for e in model)
-    assert entities["CIRCLE"] >= 320
-    assert entities["ARC"] == entities["LINE"] == 4 + 56 * 4 + 6 * 2
+    assert entities["CIRCLE"] == 20
+    assert entities["ARC"] == entities["LINE"] == 4 + 48 * 4 + 8 * 8 + 14 * 2
     radii = Counter(round(e.dxf.radius, 4) for e in model.query("CIRCLE"))
-    assert radii == {4.0: entities["CIRCLE"] - 20, 2.6: 4, 2.1: 16}
+    assert radii == {2.6: 4, 2.1: 16}
     ends = Counter()
     for e in model.query("LINE ARC"):
         pair = (e.dxf.start, e.dxf.end) if e.dxftype() == "LINE" else (e.start_point, e.end_point)
@@ -157,22 +156,35 @@ def test_exact_dxf(tmp_path, deck):
     assert set(ends.values()) == {2}
 
 
-def test_fan(cfg, deck):
-    mount = fan_mount(cfg)
-    report = inspect(mount, cfg)
-    assert report.intersections_mm3 == {"fan": 0, "rail": 0}
-    installed = sorted(
-        (h.point[0], y, 0) for h in mount.holes if "fan" in h.name for y in (-52.5, 52.5)
-    )
-    assert aligned(installed, [(x, y, 0) for x, y in pattern(105, 105)], "fan") == 0
-    assert len(mount.holes) == 2 and 12 * report.mass_g <= 209 / 2
-    assert all(h.diameter_mm == 4 for h in mount.holes)
-    assert len(mount.inserts) == 2
-    mounts = layout(cfg)["fan_mount"]
-    assert len(mounts) == 12
-    for pose in mounts:
-        assert clearance(pose.apply(mount.solid), deck.solid, "fan mount to deck") == 0.0
-    assert cfg.processes[DEFAULT_SHEET].sheet_thickness_mm == 3
+def test_web_guard(cfg, deck):
+    from loom_cog.checks import Rejected, minimum_ligament
+    from loom_cog.primitives import cut, cylinder
+
+    top = deck.solid.faces().sort_by(b.Axis.Z)[-1]
+    assert len(top.inner_wires()) == 90
+    assert minimum_ligament(top, 6) == pytest.approx(6.35)
+    for x in (9.999, 18.001):
+        bad = cut(plate(52, 50, 3), cylinder(4, 3), at(cylinder(4, 3), x))
+        with pytest.raises(Rejected, match="ligament"):
+            minimum_ligament(bad.faces().sort_by(b.Axis.Z)[-1], 6)
+
+
+def test_windows_and_cables(cfg, deck):
+    from loom_cog.assemblies.wiring import stationary
+    from loom_cog.parts.deck_plate import vent_window
+
+    for station, route in zip(
+        cfg.frame.phone_slots.layout, stationary(cfg, layout(cfg))[:8], strict=True
+    ):
+        vent = vent_window(cfg, station, 3)
+        assert {
+            round(edge.radius, 5) for edge in vent.edges() if edge.geom_type == b.GeomType.CIRCLE
+        } == {4}
+        assert vent.volume / 3 > 5000
+        assert clearance(at(vent, *station.xy, -3), deck.solid, "clear window") == 0
+        _x, y, _ = route.points[2]
+        assert y == station.xy[1] - 90
+        assert clearance(route.solids()[route.label + "_02"], deck.solid, "drop") == 0
 
 
 @pytest.mark.parametrize("w,h,opened", [(66, 135, False), (80, 172, False), (66, 135, True)])
@@ -194,7 +206,8 @@ def test_fixed_base_and_cost(cfg, kit):
     assert len(kit[BASE].holes) == 2
     assert all(h.diameter_mm == 4 for h in kit[BASE].holes)
     assert not any(k.endswith("knob") for k in kit[BASE].inserts)
-    assert sum(inspect(p, cfg).mass_g for p in kit.values()) <= 16
+    assert sum(inspect(p, cfg).volume_mm3 for p in kit.values()) <= 14100
+    assert sum(inspect(p, cfg).mass_g for p in kit.values()) <= 18
     for name in (JAW_X, JAW_Y):
         assert len(kit[name].holes) == 1
         assert kit[name].holes[0].axis == "Z"
@@ -217,7 +230,7 @@ def test_actual_full_open_clearance(cfg, kit):
         assert clearance(at(moving, x=5), datum, "5 mm reserve") == 0.0
 
 
-def test_lock_cannot_turn_in_fr4(cfg, kit, deck):
+def test_lock_cannot_turn_in_acrylic(cfg, kit, deck):
     # A nut corner must hit the track wall well before a quarter turn.
     from loom_cog.checks import common_volume
 

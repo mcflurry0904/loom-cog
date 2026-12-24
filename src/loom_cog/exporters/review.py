@@ -41,9 +41,9 @@ def _color(key: str, job: Build) -> RGB:
         return ACCENT
     if key in job.parts or any(key == m.name for mounts in job.placements.values() for m in mounts):
         return CUSTOM
-    if key.startswith(("fan_", "controller", "motor", "drive", "GT2", "MGN", "guide", "shoe")) or (
-        key.startswith("idler_") and key.endswith(("_lower", "_upper"))
-    ):
+    if key.startswith(
+        ("psu", "switch", "perfboard", "motor", "drive", "GT2", "MGN", "guide", "shoe")
+    ) or (key.startswith("idler_") and key.endswith(("_lower", "_upper"))):
         return DARK
     return STOCK
 
@@ -150,7 +150,7 @@ def review(folder: Path, job: Build) -> None:
     fig.text(0.04, 0.047, "TEAL    Fabricated brackets", weight="bold", color=DIM, size=10)
     fig.text(0.29, 0.047, "GREY    Stock & deck", weight="bold", color=INK, size=10)
     fig.text(
-        0.50, 0.047, "AMBER    Optics, actuator & knobs", weight="bold", color="#9C5608", size=10
+        0.50, 0.047, "AMBER    Optics, actuator & locks", weight="bold", color="#9C5608", size=10
     )
     fig.text(
         0.965,

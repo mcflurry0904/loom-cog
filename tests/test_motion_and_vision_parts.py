@@ -17,7 +17,7 @@ def motion(cfg):
     return z_head_carriage(cfg) + sentry_boom_kit(cfg) + gantry_and_enclosure_kit(cfg)
 
 
-@pytest.mark.parametrize("i", range(10))
+@pytest.mark.parametrize("i", range(11))
 def test_motion_gates(cfg, motion, i):
     part = motion[i]
     assert part.hardware and part.keepouts
@@ -61,7 +61,7 @@ def test_z_stack(cfg, motion):
             assert clearance(body, zones["hand_fov"], name) == 0
     plate = motion[0]
     for label, part in zip(
-        ("coil carrier", "camera root", "strain relief"), motion[1:4], strict=True
+        ("coil carrier", "camera root", "camera root"), motion[1:4], strict=True
     ):
 
         def face_points(artifact, name):

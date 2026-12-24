@@ -154,10 +154,18 @@ def audit(root, specs=SPECS):
         not (twin / "cable_clip_2020.glb").exists() and not (factory / "cable_clip_2020").exists(),
         "retired print",
     )
-    if scene["process"] == "taobao_mjf_pa12":
-        masses = {i["part_id"]: i["mass_g"] for i in order["parts"]}
-        demand(sum(masses[k] for k in GROUPS["phone_vise"]) <= 16, "vise mass")
-        demand(masses["fan_mount"] * len(installed["fan_mount"]) <= 104.5, "fan mount mass")
+    demand(scene["process"] == "taobao_fdm_petg", "PETG batch")
+    demand({f.stem for f in twin.glob("*.glb")} == set(installed), "stale assets")
+    demand({f.name for f in factory.iterdir() if f.is_dir()} == expected, "stale SKUs")
+    wiring = scene["wiring"]
+    demand(
+        len(wiring["charging_cables"]) == 8
+        and len(wiring["motor_cables"]) == 2
+        and len(wiring["umbilical_flat"]["folds"]) == 2
+        and wiring["sentry_cable"]["points_mm"],
+        "wiring routes",
+    )
+    demand(scene["drivetrain"]["guides"]["length_mm"] == 500, "guides")
     for part in scene["parts"]:
         if part["anchor"] != "slot":
             continue
@@ -183,6 +191,8 @@ def audit(root, specs=SPECS):
     assembly = details["checks"]
     demand(
         assembly["travel_mm"]["rear clearance"] >= 12
+        and assembly["travel_mm"]["MGN12H sweep to mast"] >= 40
+        and assembly["travel_mm"]["rack to bench"] > 0
         and assembly["travel_mm"]["vise max Z"] <= 9.5
         and assembly["travel_mm"]["vise to thin glass"] >= 2.4 - 1e-6
         and min(
@@ -239,6 +249,16 @@ def audit(root, specs=SPECS):
             [[box.min.X, box.min.Z, -box.max.Y], [box.max.X, box.max.Z, -box.min.Y]]
         )
         if key == "deck_plate":
+            from loom_cog.checks import minimum_ligament
+
+            demand(
+                abs(
+                    minimum_ligament(cad.faces().sort_by(b.Axis.Z)[-1], 6)
+                    - note["walls_mm"]["minimum ligament"]
+                )
+                < 1e-6,
+                "acrylic web",
+            )
             drawing = folder / (key + ".dxf")
             sheet = ezdxf.readfile(drawing)
             demand(
@@ -254,7 +274,9 @@ def audit(root, specs=SPECS):
             shops["02_sheet"].append(drawing)
         else:
             check_print(folder / (key + ".3mf"), cad.volume, wrapper)
-            shops["01_print" if key in installed else "00_coupon"].append(step)
+            shops["01_print"].append(step)
+            if key not in installed:
+                shops["00_coupon"].append(step)
     demand(
         round(cost, 2) == order["custom_total_cny"] and abs(mass - order["custom_mass_g"]) < 1e-6,
         "totals",
@@ -301,7 +323,7 @@ def audit(root, specs=SPECS):
         "review_solids": reference["solid_count"],
         "dxf_closed_loops": loops,
         "dxf_net_area_mm2": net,
-        "strict_3mf_count": len(shops["00_coupon"]) + len(shops["01_print"]),
+        "strict_3mf_count": len(shops["01_print"]),
     }
 
 

@@ -50,6 +50,6 @@
 
 - `loom-cog validate-specs`：校验全部 YAML 配置合法性，并打印“下单前待卡尺复核项”。
 - `loom-cog inspect-video [--video references/virtual-loom-3d-demo.mp4]`：从参考视频提取关键视角帧至 `workspace/video_frames/` 并生成结构摘要。
-- `loom-cog coupon [--process taobao_mjf_pa12]`：仅编译首单公差测试片至 `dist/manufacture/fit_test_coupon/`。
-- `loom-cog check [--part <id> | --all] [--process taobao_mjf_pa12]`：运行全套物理门禁并打印每件的干涉体积、包络尺寸、预估克重与价格。
-- `loom-cog build [--part <id> | --all] [--process taobao_mjf_pa12] [--export-twin]`：执行校验并编译输出 `dist/manufacture/`（以及可选 `dist/twin/`）。
+- `loom-cog coupon [--process taobao_fdm_petg]`：仅编译首单公差测试片至 `dist/manufacture/tolerance_coupon/`。
+- `loom-cog check [--part <id> | --all] [--process taobao_fdm_petg]`：运行全套物理门禁并打印每件的干涉体积、包络尺寸、预估克重与价格。
+- `loom-cog build [--part <id> | --all] [--process taobao_fdm_petg] [--export-twin]`：执行校验并编译输出 `dist/manufacture/`（以及可选 `dist/twin/`）。

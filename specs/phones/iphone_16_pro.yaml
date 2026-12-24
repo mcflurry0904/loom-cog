@@ -36,8 +36,9 @@ phone:
   usb_port_keepout:
     offset_from_center_x_mm: 0.0
     plug_width_mm: 14.0
-    plug_thickness_mm: 8.0
-    elbow_reach_mm: 14.0
+    plug_thickness_mm: 5.0
+    cable_diameter_mm: 3.0
+    elbow_reach_mm: 5.5
     plug_and_bend_length_mm: 32.0
   thermal_vent_zone:
     margin_x_mm: 12.0

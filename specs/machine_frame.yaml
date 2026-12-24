@@ -9,14 +9,12 @@ machine:
     pulley_height_mm: 15.0
     rear_station_from_post_mm: 35.0
     front_station_from_post_mm: 36.0
-    controller_y_mm: 270.0
   work_area_mm: {x_min: 0.0, x_max: 400.0, y_min: 0.0, y_max: 400.0}
   rails_mm: {left: -50.0, right: 450.0, back: -80.0, front: 450.0}
   frame_outer_mm: {width_x: 520.0, depth_y: 550.0, height_z: 196.0}
   # Z 自脚底起算，导出 frame 时以台面为零。横臂为容纳真实相机加高。
   levels_z_mm:
     lower_rail_center_z: 26.0
-    fan_top_z: 77.0
     mid_rail_center_z: 104.0
     deck_bottom_z: 117.0
     deck_top_z: 120.0
@@ -29,17 +27,9 @@ deck_plate:
   width_x_mm: 460.0
   depth_y_mm: 460.0
   thickness_mm: 3.0
-  vent_hole_diameter_mm: 8.0
-  vent_grid_pitch_mm: 20.0
   stiffener_y_mm: 204.0
   stiffener_washer_mm: 1.0
   stiffener_x_mm: [73.0, 179.0, 285.0, 391.0]
-
-cooling_fans:
-  rows: 2
-  cols: 3
-  spacing_x_mm: 135.0
-  spacing_y_mm: 185.0
 
 phone_slots:
   # 槽心为最大包络中心。底边机控 Y 为 174 / 398。

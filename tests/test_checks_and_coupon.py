@@ -47,8 +47,8 @@ def test_physical_negative_controls(cfg):
 def test_estimate(cfg):
     p = cfg.processes[DEFAULT_PRINT]
     sheet = cfg.processes[DEFAULT_SHEET]
-    assert estimate(p, 1000, (10, 10, 10)) == (1.01, 8)
-    assert estimate(sheet, 100000, (460, 460, 3)) == (185, 95.22)
+    assert estimate(p, 1000, (10, 10, 10)) == pytest.approx((1.27, 0.2413))
+    assert estimate(sheet, 100000, (460, 460, 3)) == (119, 40.20)
     for dims in ((251, 30, 10), (10, 10, 1), (10, 10, -1)):
         with pytest.raises(Rejected):
             estimate(p, 10, dims)
@@ -91,11 +91,11 @@ def test_coupon_cli(tmp_path):
         assert runner.invoke(app, ["coupon", "--process", process]).exit_code != 0
     result = runner.invoke(app, ["coupon", "--output", str(tmp_path)], catch_exceptions=False)
     assert result.exit_code == 0
-    folder = tmp_path / "manufacture" / "fit_test_coupon"
+    folder = tmp_path / "manufacture" / "tolerance_coupon"
     doc = json.loads((folder / "manifest.json").read_text(encoding="utf8"))
-    solid = b.import_step(folder / "fit_test_coupon.step")
+    solid = b.import_step(folder / "tolerance_coupon.step")
     assert solid.is_valid() and solid.volume == pytest.approx(doc["volume_mm3"])
-    mesh = check_3mf(folder / "fit_test_coupon.3mf")
+    mesh = check_3mf(folder / "tolerance_coupon.3mf")
     assert mesh.volume == pytest.approx(solid.volume, rel=0.002)
     with Image.open(folder / "inspection.png") as image:
         assert image.width >= 1600 and image.height >= 1100

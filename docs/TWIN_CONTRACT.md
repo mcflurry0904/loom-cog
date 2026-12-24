@@ -1,6 +1,6 @@
 # Loom Cog 数字孪生挂载契约 2.0.0
 
-入口为 `dist/twin/manifest.json`，压缩包为 `dist/twin.zip`。同一份 STEP 母体生成 15 个定制件 GLB。场景清单包含 8 种机架件、4 种滑车件和 3 种槽位件，共 51 个挂载实例。公差试片只进制造包。
+入口为 `dist/twin/manifest.json`，压缩包为 `dist/twin.zip`。同一份 STEP 母体生成 15 个定制件 GLB。场景清单包含 8 种机架件、4 种滑车件和 3 种槽位件，共 39 个挂载实例。公差试片只进制造包。
 
 ## 坐标与父节点
 
@@ -8,7 +8,7 @@
 
 | anchor | 父节点定位 | 子件 |
 |---|---|---|
-| frame | 行程左后角的台面点 [0,0,0] | 底板、风扇支架、立柱底座、臂架、相机座、电机座、张紧座、电控支架 |
+| frame | 行程左后角的台面点 [0,0,0] | 底板、右端扣中立位、立柱底座、臂架、相机座、电机座、张紧座、开放挂架 |
 | carriage | 笔轴与 X 导轨高度的交点，机控位置加 [0,146,0] | 背板、电磁铁座、手眼支架、线束固定座 |
 | slot | 80 × 172 最大手机包络在底板上的投影中心 | 每槽一个基座、一个 X 压板和一个 Y 压块 |
 
@@ -47,7 +47,7 @@ function placeSlot(node, phone, parts, rules, size, release = 0) {
 
 `node` 为已按 station 定位的独立槽位组，`phone` 的原点在机身几何中心。底座网格自带固定基准的位置，所有尺寸及开度下局部位移均为零。左下硅胶靠面交点的台面投影 `datum_left_bottom_mm` 为 [−40,0,86]。机宽改变，机身中心沿 X 移动半个宽度差。顶块导轨固定在距左侧 36 mm 处。夹持点以硅胶面为零，模型取未压缩值。厚度只改变机身高度和落笔行程。
 
-`hardware_local` 各项的 `parent_part_id` 指向同槽定制件。按父件原点使用 `bbox_center_mm`、`bbox_size_mm` 放置硅胶等外购件。滚花件另给 `head_center_mm`、`diameter_mm`、`head_depth_mm`、`screw_axis`、`shaft_length_mm`。轴向从头部指向螺杆。两只手轮分别随 X、Y 压块移动，螺杆均指向场景 −Y。全松时还应对五金局部位置加上 `fully_open_hardware_delta_mm` 中对应父件及五金名称的向量。两个手轮均上升一个螺距 0.7 mm，方颈 T 母始终贴底。外购件精确包络可查 `dist/review/assembly_reference.step`。
+`hardware_local` 各项的 `parent_part_id` 指向同槽定制件。按父件原点使用 `bbox_center_mm`、`bbox_size_mm` 放置硅胶等外购件。为兼容旧渲染器，M4 内六角螺丝沿用 `knob` 名称，标出 `drive=hex_socket`，另给 `head_center_mm`、`diameter_mm`、`head_depth_mm`、`screw_axis`、`shaft_length_mm`。轴向从头部指向螺杆。两颗螺丝分别随 X、Y 压块移动，螺杆均指向场景 −Y。全松时还应对五金局部位置加上 `fully_open_hardware_delta_mm` 中对应父件及五金名称的向量。两颗螺丝均上升一个螺距 0.7 mm，方颈 T 母始终贴底。外购件精确包络可查 `dist/review/assembly_reference.step`。
 
 ## 光学、限位与验证
 
@@ -55,4 +55,21 @@ function placeSlot(node, phone, parts, rules, size, release = 0) {
 
 跨槽移动采用收笔姿态，笔尖距台面 21.9。逐台触屏名义下降量为 17.4−T。执行器与笔头必须具备相应限程或压缩顺应能力，混装前逐台试触。
 
-每个 GLB 经 trimesh 回读，`bbox_mm` 与 Y-up 解析包络六个边界的绝对误差上限为 0.00005 mm。测试另核对封闭性、体积、质心方向和全部世界位姿。板下风扇、型材及电机属外购件。本仓库只交付挂载数据，未改动消费端。
+每个 GLB 经 trimesh 回读，`bbox_mm` 与 Y-up 解析包络六个边界的绝对误差上限为 0.00005 mm。测试另核对封闭性、体积、质心方向和全部世界位姿。型材、电源、板卡及电机属外购件。本仓库只交付挂载数据，未改动消费端。
+
+## V1 增量字段
+
+`drivetrain` 记录三套 500 mm MGN12H、两台 17HS4401 的轴心、插座方向和连线 ID，两条带中心面 Y=124/168，以及两只 20T 同步轮、六只 20T 惰轮。外购转向轮按端座总成包络计。更换打印材料后支架、槽心、夹具偏移矩阵和手眼安装面保持原基准。
+
+`wiring` 是 frame 空间 Y-up 参考路径，单位 mm。每条路径有 `id`、有序的 `points_mm`、`section_mm` 和 `length_mm`。线长按折线和两处半圆计算，未加端接和调试余长。圆线用外接方形作检具，扁线按宽厚计。CAD 与路径的点都由同一组参数计算。电机和相机止于控制区接线边界，充电线到母板，随动线到锁线鼻。
+
+| 字段 | 用法 |
+|---|---|
+| umbilical_flat | 两个折返点随行程半速移动，额定截面 12 × 4，含 0.5 弹片。anchors 存压口、穿扣、外轨与锁线鼻的点序号 |
+| charging_cables | 由 slot_id 关联 8 个底端接口。穿线点取实际线心，slot_center_mm 是固定开槽中心，两者横向可不同 |
+| motor_cables | 两个后电机分别经 −X 和 +X 插座出线，左侧另预留延长 |
+| sentry_cable | 相机侧面到悬臂顶槽、后立柱背槽、下框与挂架 |
+
+取笔轴机控位置 X、Y 和参考位 Xref、Yref（默认 200、200）。对每个点，取同序 `motion_xy_coefficients` 的 kx、ky，点位加 [kx × (X−Xref), 0, ky × (Y−Yref)]。对每组 `folds.tangent_indices` 用两切点为直径端点，按 `outward` 指定的外向单位向量生成半圆，禁止直接以直径作线。其余拐点是过线参考，实际折弯和护套过渡需试装。
+
+`y_rail_harness_clip` 的 frame 实例在参考位，更新时只给该实例初始位置加 [0,0,Y−Yref]，不跟随 X。压口已挂在 carriage，挂架留在 frame。旧版只使用三类锚点，仍能加载整包，扣件保持参考位置。旧版自行生成的控制器仍会显示，新增线束需要读取 wiring 才能显示。停车位 Y=0 通过原始哨兵视锥检查，横梁运行时可能进入画面。

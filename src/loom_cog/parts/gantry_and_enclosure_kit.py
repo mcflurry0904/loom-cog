@@ -1,13 +1,14 @@
-"""Exterior drive saddles and controller hangers."""
+"""Exterior drive saddles and harness hardware."""
 
 import build123d as b
 
 from loom_cog import cots
 from loom_cog.model import PartArtifact, Wall
-from loom_cog.primitives import Tools, at, cylinder, gusset, join, pattern, plate, slot, window
+from loom_cog.primitives import at, cylinder, gusset, join, pattern, plate, window
 from loom_cog.specs import DEFAULT_PRINT, Specs
 
-from .fixtures import Drill, round_root, slab, turn
+from .fixtures import Drill, round_root, slab
+from .wiring_kit import open_electronics_mount, y_rail_harness_clip
 
 
 def drive_levels(cfg: Specs) -> tuple[float, float]:
@@ -96,69 +97,10 @@ def _drive(cfg: Specs, process: str, motor: bool) -> PartArtifact:
     )
 
 
-def box_thickness(cfg: Specs) -> float:
-    return cfg.features.heavy_plate_mm + cfg.features.lug_mm
-
-
-def box_rail_pitch(cfg: Specs) -> float:
-    z = cfg.frame.machine.levels_z_mm
-    return z.mid_rail_center_z - z.lower_rail_center_z
-
-
-def _hanger(cfg: Specs, process: str) -> PartArtifact:
-    c = cfg.cots
-    f = cfg.features
-    t = box_thickness(cfg)
-    p = cfg.processes[process]
-    tools = Tools(cfg, p)
-    d = Drill(cfg, process)
-    pitch = box_rail_pitch(cfg)
-    box = c.control_box
-    stock = slab(50, pitch + 24, t, (t / 2, 0, 0), 2 * f.fillet_mm, "X")
-    head = c.fasteners["m5"]
-    recess = head.head_height_mm + p.clearance_tight_mm
-    if t - recess < max(f.clamp_floor_mm, p.structural_wall_mm):
-        raise ValueError("controller mounting floor too thin")
-    zones = {"controller": at(cots.control_box(c), t, box.mounting_hole_pitch_x_mm / 2)}
-    for sign in (-1, 1):
-        z = sign * pitch / 2
-        zones[f"rail {sign}"] = at(
-            cots.extrusion_2020(c, 60).rotate(b.Axis.X, -90), -c.extrusion_2020.width_mm / 2, -30, z
-        )
-        for y in (-14, 14):
-            d.add("rail", (t / 2, y, z), "X", "m5", t, travel=f.adjustment_mm, angle=90)
-            seat = slot(
-                head.head_diameter_mm + 2 * p.clearance_normal_mm, f.adjustment_mm, recess, 90
-            )
-            d.bores.append(at(turn(seat, "X"), t - recess, y, z))
-        z = sign * box.mounting_hole_pitch_z_mm / 2
-        d.add("controller", (t / 2, 0, z), "X", "m4", t)
-        d.bores.append(at(turn(tools.nut_trap("m4"), "X"), z=z))
-    d.bores.append(slab(32, 44, t, (t / 2, 0, 0), 3 * f.fillet_mm, "X"))
-    return PartArtifact(
-        "control_box_bracket",
-        "电控箱双梁侧挂板",
-        d.finish(stock),
-        process,
-        "frame",
-        (
-            Wall("counterbore floor", (2, 17.5, pitch / 2), "X"),
-            Wall("side web", (t / 2, 20, 0), "Y"),
-        ),
-        tuple(d.holes),
-        (
-            f"Rails {pitch:g}   /   4 x recessed M5",
-            f"Box pitch {box.mounting_hole_pitch_x_mm:g} x {box.mounting_hole_pitch_z_mm:g}",
-            "Insert M4 nuts before tightening to frame",
-        ),
-        {"M5x10 + 2020 M5 T 母": 4, "M4x12 + 平垫 + 六角螺母（箱内装入）": 2},
-        zones,
-    )
-
-
 def gantry_and_enclosure_kit(cfg: Specs, process: str = DEFAULT_PRINT) -> list[PartArtifact]:
     return [
         _drive(cfg, process, True),
         _drive(cfg, process, False),
-        _hanger(cfg, process),
+        open_electronics_mount(cfg, process),
+        y_rail_harness_clip(cfg, process),
     ]

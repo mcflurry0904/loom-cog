@@ -9,10 +9,12 @@ from trimesh.visual.material import PBRMaterial
 from trimesh.visual.texture import TextureVisuals
 
 from loom_cog.assemblies.layout import Layout, Mount, guide_height, stations
+from loom_cog.assemblies.wiring import Route, flat, stationary
 from loom_cog.checks import Rejected
 from loom_cog.model import PartArtifact
 from loom_cog.parts.phone_vise import BASE, JAW_X, JAW_Y
 from loom_cog.parts.sentry_boom_kit import optics
+from loom_cog.parts.wiring_kit import CLIP, RACK
 from loom_cog.parts.z_head_carriage import Head
 from loom_cog.primitives import Point
 from loom_cog.specs import Specs
@@ -42,7 +44,7 @@ def _instance(mount: Mount) -> dict[str, object]:
 def write_glb(path: Path, part: PartArtifact, cfg: Specs, mounts: list[Mount]) -> dict[str, object]:
     stock = cfg.processes[part.process]
     sheet = stock.category == "sheet_cut"
-    color = "#374151" if sheet else "#2B2F36"
+    color = "#141518" if sheet else "#222428"
     hint = {
         "preset": stock.color_hint,
         "base_color_hex": color,
@@ -119,6 +121,7 @@ def _kinematics(cfg: Specs, parts: dict[str, PartArtifact]) -> dict[str, object]
                         "diameter_mm": hw.knob_diameter_mm,
                         "head_depth_mm": hw.knob_depth_mm,
                         "thread": "M4",
+                        "drive": "hex_socket",
                         "shaft_length_mm": hw.lock_length_mm,
                     }
                 )
@@ -171,6 +174,119 @@ def _slot_binding(cfg: Specs, parts: dict[str, PartArtifact]) -> dict[str, objec
     }
 
 
+def _route(path: Route) -> dict[str, object]:
+    return {
+        "id": path.label,
+        "points_mm": [y_up(p) for p in path.points],
+        "length_mm": path.length,
+        "section_mm": [path.width, path.thickness],
+    }
+
+
+def wiring(cfg: Specs, process: str, placements: Layout) -> dict[str, object]:
+    x, y = cfg.frame.machine.work_area_mm.center
+    feed = flat(cfg, process, x, -y)
+    lines = stationary(cfg, placements)
+    return {
+        "unit": "mm",
+        "up_axis": "Y",
+        "space": "frame",
+        "reference_xy_mm": [x, -y],
+        "umbilical_flat": {
+            **_route(feed),
+            "strip_mm": cfg.cots.harness.strip_mm,
+            "motion_formula": "points_mm[i] + [kx*(X-Xref), 0, ky*(Y-Yref)]",
+            "motion_xy_coefficients": feed.motion,
+            "folds": [
+                {
+                    "tangent_indices": [i, i + 1],
+                    "radius_mm": r,
+                    "outward": [-1, 0, 0] if side < 0 else [0, 0, -1],
+                }
+                for i, r, side in feed.folds
+            ],
+            "anchors": {
+                "umbilical_anchor": 0,
+                "y_rail_harness_clip": 4,
+                "right_outer_rail": 7,
+                "open_electronics_mount": 11,
+            },
+            "clip_instance": placements[CLIP][0].name,
+            "clip_delta_xyz": "[0,0,Y-Yref]",
+            "rack_instance": placements[RACK][0].name,
+            "sentry_clear_at_machine_y_mm": 0,
+        },
+        "charging_cables": [
+            {
+                **_route(line),
+                "slot_id": s.slot_id,
+                "port_index": 0,
+                "through_deck_index": 2,
+                "slot_center_mm": [
+                    s.center_x_mm
+                    + cfg.vise.left
+                    + (cfg.vise.min_width_mm + cfg.vise.max_width_mm) / 4
+                    + cfg.phone_for(s).usb_port_keepout.offset_from_center_x_mm,
+                    0,
+                    s.center_y_mm - cfg.vise.bottom + cfg.features.charge_offset_mm,
+                ],
+                "aperture_mm": [cfg.features.charge_span_mm, cfg.features.charge_width_mm],
+            }
+            for line, s in zip(lines[:8], cfg.frame.phone_slots.layout, strict=True)
+        ],
+        "motor_cables": [
+            {**_route(line), "socket_axis": axis}
+            for line, axis in zip(lines[8:10], ("-X", "+X"), strict=True)
+        ],
+        "sentry_cable": _route(lines[-1]),
+    }
+
+
+def drivetrain(cfg: Specs, placements: Layout) -> dict[str, object]:
+    h = guide_height(cfg)
+    c = cfg.cots
+    m = cfg.frame.machine.motion
+    return {
+        "verified": False,
+        "motor": "17HS4401",
+        "motors": [
+            {
+                "mount_id": pose.name,
+                "socket_axis": axis,
+                "cable_id": f"motor_cable_{i}",
+                "shaft_mm": y_up(
+                    (
+                        pose.offset[0] + (2 * i - 1) * m.motor_spindle_x_mm,
+                        pose.offset[1],
+                        pose.offset[2],
+                    )
+                ),
+            }
+            for i, (pose, axis) in enumerate(
+                zip(placements["nema17_corner_mount"], ("-X", "+X"), strict=True)
+            )
+        ],
+        "guides": {
+            "model": "MGN12H",
+            "count": 3,
+            "length_mm": c.linear_rail_mgn12h.guide_length_mm,
+        },
+        "belt": {
+            "model": "2GT-6mm",
+            "stock_length_mm": 4000,
+            "planes_y_mm": [h - m.belt_half_pitch_mm, h + m.belt_half_pitch_mm],
+        },
+        "pulleys": {"teeth": 20, "count": 2, "bore_mm": c.gt2_drive_pulley.bore_diameter_mm},
+        "idlers": {
+            "teeth": 20,
+            "count": 6,
+            "bore_mm": c.gt2_idler_pulley.bore_diameter_mm,
+            "front": 4,
+            "bridge": 2,
+        },
+    }
+
+
 def export_twin(
     folder: Path, cfg: Specs, parts: dict[str, PartArtifact], process: str, placements: Layout
 ) -> None:
@@ -212,5 +328,7 @@ def export_twin(
                 "hand_cam_mount_face_carriage_mm": y_up(mount_face),
             },
             "parts": assets,
+            "drivetrain": drivetrain(cfg, placements),
+            "wiring": wiring(cfg, process, placements),
         },
     )

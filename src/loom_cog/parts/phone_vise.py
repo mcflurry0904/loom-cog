@@ -57,7 +57,7 @@ def _guides(cfg: Specs, right: bool) -> list[b.Solid]:
 
 
 def _lock(d: Drill, right: bool) -> dict[str, b.Solid]:
-    """A square neck takes torque in FR4. The flange bridges the slot below."""
+    """A square neck takes torque in the sheet. The flange bridges the slot below."""
     cfg = d.cfg
     hw = cfg.cots.vise_hardware
     deck = cfg.frame.deck_plate.thickness_mm
@@ -169,7 +169,7 @@ def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
             ]
         )
         inserts = _lock(d, True)
-        hardware = {"M4×10 低头滚花螺钉 + 方颈 T 母": 1}
+        hardware = {"M4×10 内六角螺钉 + 方颈 T 母": 1}
         notes = (
             "X slide / two deck keys",
             f"Width {v.min_width_mm:g} .. {v.max_width_mm:g} / release {v.open_x_mm:g}",
@@ -257,7 +257,7 @@ def _top(cfg: Specs, process: str) -> PartArtifact:
             f"Top edge {v.min_height_mm:g} .. {v.open_y_mm:g}",
             "One top M4 lock with captive T nut",
         ),
-        {"M4×10 低头滚花螺钉 + 方颈 T 母": 1, f"{pad.thickness_mm:g} mm 自粘硅胶垫（按槽裁）": 1},
+        {"M4×10 内六角螺钉 + 方颈 T 母": 1, f"{pad.thickness_mm:g} mm 自粘硅胶垫（按槽裁）": 1},
         inserts={"pad_top": insert, **hardware},
     )
 

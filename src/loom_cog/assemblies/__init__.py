@@ -11,15 +11,16 @@ from loom_cog.checks import Rejected, aligned, clearance, require_solid
 from loom_cog.model import PartArtifact
 from loom_cog.parts import GROUPS
 from loom_cog.parts.deck_plate import slot_xy, stiffener_points, supports
-from loom_cog.parts.gantry_and_enclosure_kit import box_rail_pitch
 from loom_cog.parts.sentry_boom_kit import datums, optics
+from loom_cog.parts.wiring_kit import CLIP, RACK
 from loom_cog.parts.z_head_carriage import Head
 from loom_cog.primitives import at, cylinder, pattern, plate
 from loom_cog.specs import Specs
 
-from .layout import Layout, Mount, fans, guide_height, layout, stations
+from .layout import Layout, Mount, guide_height, layout, stations
 from .stock import cross_beam, static_stock
 from .vise import check_seats, slot_assembly
+from .wiring import flat, stationary
 
 
 @dataclass
@@ -85,7 +86,7 @@ def head_assembly(
     for side in ("-1", "1"):
         report.seat(solids[plate_id], solids[f"GT2 {side}"], f"belt clamp {side}")
     for name, label in zip(
-        GROUPS["z_head_carriage"][1:], ("coil carrier", "camera root", "strain relief"), strict=True
+        GROUPS["z_head_carriage"][1:], ("coil carrier", "camera root", "camera root"), strict=True
     ):
         report.seat(solids[name], solids[plate_id], name)
         expected = sorted(
@@ -131,6 +132,7 @@ def sentry_assembly(
 
 def _travel(
     cfg: Specs,
+    parts: dict[str, PartArtifact],
     process: str,
     head: dict[str, b.Solid],
     fixed: dict[str, b.Solid],
@@ -153,7 +155,7 @@ def _travel(
     moving["X beam"] = beam.shape(cfg)
     rail = cfg.cots.linear_rail_mgn12h
     moving["guide"] = at(
-        plate(beam.length, rail.rail_height_mm, rail.rail_width_mm),
+        plate(rail.guide_length_mm, rail.rail_height_mm, rail.rail_width_mm),
         (m.rails_mm.left + m.rails_mm.right) / 2,
         h.beam_y - cfg.cots.extrusion_2020.width_mm / 2 - rail.rail_height_mm / 2,
         guide_height(cfg) - rail.rail_width_mm / 2,
@@ -197,6 +199,10 @@ def _travel(
         for name, obj in ((f"shoe {i}", shoe), (f"bridge {i}", adapter)):
             moving[name] = obj
             y_only.add(name)
+    clip = layout(cfg, process)[CLIP][0]
+    moving[clip.name] = at(clip.apply(parts[CLIP].solid), y=-y)
+    y_only.add(clip.name)
+    report.seat(moving[clip.name], moving["bridge 1"], "clip to bridge")
     gantry = {k: v for k, v in moving.items() if k in y_only}
     pairs(gantry, report)
     boxes = {name: s.bounding_box() for name, s in fixed.items()}
@@ -249,6 +255,8 @@ def _travel(
     report.travel_mm["rear clearance"] = min(mast_gaps)
     if min(*mast_gaps, report.travel_mm["beam to mast"]) < 12:
         raise Rejected("insufficient beam-to-mast clearance")
+    if report.travel_mm["MGN12H sweep to mast"] < 40:
+        raise Rejected("insufficient carriage-to-mast clearance")
     return {key: at(s, 0 if key in y_only else x, y) for key, s in moving.items()}
 
 
@@ -269,7 +277,16 @@ def _frame_joints(
     for name, obj in fixed.items():
         if not name.startswith("foot_") and obj.bounding_box().min.Z <= floor:
             raise Rejected(f"{name} fouls bench")
-    report.travel_mm["controller to bench"] = fixed["controller"].bounding_box().min.Z - floor
+    rack = fixed[RACK + "_1"]
+    report.travel_mm["rack to bench"] = rack.bounding_box().min.Z - floor
+    for seat in ("lower_1", "bottom_0", "psu", "switch"):
+        report.seat(rack, fixed[seat], "rack / " + seat)
+    for i in range(4):
+        post = fixed[f"rack_post_{i}"]
+        report.seat(post, rack, f"post {i} / rack")
+        report.seat(post, fixed["perfboard"], f"post {i} / board")
+    for label in ("grbl", "buck", "spark", "gateway"):
+        report.seat(fixed["perfboard"], fixed[label], label + " / board")
     deck = fixed["deck_plate_1"]
     for i in range(6):
         report.seat(deck, fixed[f"spacer_{i}"], f"deck support {i}")
@@ -292,21 +309,6 @@ def _frame_joints(
     for i in (0, 1):
         report.seat(fixed["stiffener"], fixed[f"ledge_{i}"], f"stiffener end {i}")
     check_seats(cfg, fixed, report)
-    fan = cfg.cots.cooling_fan_120
-    for i, (x, y) in enumerate(fans(cfg)):
-        bars = placements["fan_mount"][2 * i : 2 * i + 2]
-        holes = []
-        for bar in bars:
-            for h in parts["fan_mount"].holes:
-                if h.name.startswith("fan"):
-                    holes.append((bar.offset[0] + h.point[0], bar.offset[1] + h.point[1], 0.0))
-            rail = min(
-                (k for k in fixed if k.startswith("fan_rail_")),
-                key=lambda k: abs(fixed[k].bounding_box().center().Y - bar.offset[1]),
-            )
-            report.seat(fixed[bar.name], fixed[rail], bar.name)
-        target = [(x + dx, y + dy, 0.0) for dx, dy in pattern(fan.hole_pitch_mm, fan.hole_pitch_mm)]
-        report.alignment_mm[f"fan {i}"] = aligned(sorted(holes), sorted(target), "fan pattern")
     for i in (0, 1):
         drive = placements["nema17_corner_mount"][i].name
         report.seat(fixed[drive], fixed[f"motor_{i}"], f"motor flange {i}")
@@ -335,12 +337,6 @@ def _frame_joints(
                 pillar = f"{mount.name}_pillar_{j}"
                 report.seat(fixed[mount.name], fixed[pillar], pillar)
                 report.seat(fixed[pillar], fixed[f"upper_{i}"], pillar + " / rail")
-        bracket = placements["control_box_bracket"][i]
-        for seat in ("controller", "lower_1", "middle_1"):
-            report.seat(fixed[bracket.name], fixed[seat], bracket.name + " / " + seat)
-    pitch = box_rail_pitch(cfg)
-    z = [h.point[2] for h in parts["control_box_bracket"].holes if h.name == "rail"]
-    aligned([(0, 0, max(z) - min(z))], [(0, 0, pitch)], "controller rail pitch")
 
 
 def verify_machine(
@@ -355,13 +351,15 @@ def verify_machine(
     installed = {k for k, p in parts.items() if p.anchor}
     if installed != set(placements) or any(not mounts for mounts in placements.values()):
         raise Rejected("missing or orphaned mount")
-    required = layout(cfg)
+    required = layout(cfg, process)
     for key in installed:
         expected = [(m.name, m.slot) for m in required[key]]
         if [(m.name, m.slot) for m in placements[key]] != expected:
             raise Rejected(f"missing or duplicate {key} instance")
         if len({(m.slot, m.offset, m.yaw) for m in placements[key]}) != len(placements[key]):
             raise Rejected(f"collision: duplicate placement of {key}")
+        if key in {RACK, CLIP} and placements[key] != required[key]:
+            raise Rejected(f"unexpected mounting location {key}")
         if parts[key].anchor == "slot" and placements[key] != required[key]:
             raise Rejected(f"incorrect vise offset for {key}")
         if parts[key].anchor == "carriage" and placements[key] != required[key]:
@@ -370,9 +368,9 @@ def verify_machine(
     fixed = static_stock(cfg, placements)
     slot_assembly(cfg, parts, fixed, report)
     for key, mounts in placements.items():
-        if parts[key].anchor == "carriage":
+        if parts[key].anchor == "carriage" or key == CLIP:
             continue
-        for index, mount in enumerate(mounts):
+        for mount in mounts:
             if mount.name in fixed:
                 raise Rejected(f"duplicate instance {mount.name}")
             root = roots[mount.slot] if mount.slot else Mount("frame")
@@ -382,17 +380,118 @@ def verify_machine(
                 fixed[name] = root.apply(mount.apply(insert))
                 if mount.slot and not label.startswith("pad_"):
                     continue
-                other = f"{mount.slot}_body" if mount.slot else f"fan_{index // 2}"
+                other = f"{mount.slot}_body"
                 report.seat(fixed[mount.name], fixed[name], name + " / pocket")
                 report.seat(fixed[other], fixed[name], name + " / " + other)
+    for route in stationary(cfg, placements):
+        # At the phone the moulded elbow and round pendant already model
+        # the first three centreline segments down through the acrylic.
+        fixed[route.label] = route.envelope(3 if route.label.endswith("_charge") else 0)
+        report.travel_mm[route.label + " length"] = route.length
     for solid in fixed.values():
         require_solid(solid)
     pairs(fixed, report)
     _frame_joints(cfg, parts, placements, fixed, report)
     sentry_assembly(cfg, placements, fixed, report)
     head = head_assembly(cfg, parts, process, report)
-    neutral = _travel(cfg, process, head, fixed, report)
+    neutral = _travel(cfg, parts, process, head, fixed, report)
+    x, y = cfg.frame.machine.work_area_mm.center
+    ribbon = flat(cfg, process, x, -y).envelope()
+    require_solid(ribbon)
+    check_obstacles("flat", ribbon, {**neutral, **fixed}, report)
+    report.seat(ribbon, fixed[RACK + "_1"], "loom tied to rack")
+    check_route(cfg, process, neutral, fixed, report)
     if scene is not None:
+        scene["umbilical_flat"] = ribbon
         scene.update(fixed)
         scene.update(neutral)
     return report
+
+
+def check_obstacles(
+    name: str, shape: b.Solid, obstacles: dict[str, b.Solid], report: AssemblyReport
+) -> None:
+    bb = shape.bounding_box()
+    for label, obj in obstacles.items():
+        box = obj.bounding_box()
+        report.pair_count += 1
+        if (
+            box.max.X < bb.min.X
+            or box.min.X > bb.max.X
+            or box.max.Y < bb.min.Y
+            or box.min.Y > bb.max.Y
+            or box.max.Z < bb.min.Z
+            or box.min.Z > bb.max.Z
+        ):
+            continue
+        report.test(shape, obj, name + " / " + label)
+
+
+def check_route(
+    cfg: Specs,
+    process: str,
+    neutral: dict[str, b.Solid],
+    fixed: dict[str, b.Solid],
+    report: AssemblyReport,
+) -> None:
+    m = cfg.frame.machine
+    cx, cy = m.work_area_mm.center
+    fov = optics(cfg)["sentry_fov"]
+    ribbon = flat(cfg, process, cx, -cy)
+    report.travel_mm["flat path length"] = ribbon.length
+    lower = (
+        guide_height(cfg)
+        - m.motion.belt_half_pitch_mm
+        - cfg.cots.gt2_idler_pulley.belt_width_mm / 2
+    )
+    belt = at(
+        plate(500, 80, cfg.cots.gt2_idler_pulley.belt_width_mm),
+        cx,
+        cy + Head(cfg, process).beam_y,
+        lower,
+    )
+    report.test(neutral["umbilical_anchor"], belt, "anchor / lower belt")
+    report.test(neutral[CLIP + "_1"], belt, "clip / lower belt")
+    report.test(b.Compound(list(ribbon.solids().values())), belt, "flat / lower belt")
+    protected = at(plate(400, 400, 31), cx, cy)
+    bounds: dict[str, list[b.BoundBox]] = {}
+    for x, y in ((0, 0), (400, 0), (0, 400), (400, 400)):
+        route = flat(cfg, process, x, y)
+        if abs(route.length - ribbon.length) > 1e-6:
+            raise Rejected("varying service loop length")
+        items = route.solids()
+        pose = {
+            key: at(
+                obj,
+                0 if key.startswith(("X beam", "guide", "shoe", "bridge", CLIP)) else x - cx,
+                -y - cy,
+            )
+            for key, obj in neutral.items()
+        }
+        harness = b.Compound(list(items.values()))
+        tag = f"flat {x},{y}"
+        report.test(harness, protected, tag + " / work")
+        if y == 0:
+            report.test(harness, fov, tag + " / parked sentry FOV")
+            report.test(pose[CLIP + "_1"], fov, tag + " / clip parked FOV")
+        for name, obj in items.items():
+            check_obstacles(tag + " " + name, obj, pose, report)
+            bounds.setdefault(name, []).append(obj.bounding_box())
+    # Every endpoint and semicircle centre is affine over XY. Component-wise
+    # extrema of each individual gauge occur on the four corners.
+    for key, boxes in bounds.items():
+        low = [min(tuple(box.min)[i] for box in boxes) for i in range(3)]
+        high = [max(tuple(box.max)[i] for box in boxes) for i in range(3)]
+        envelope = at(
+            plate(*(b0 - a for a, b0 in zip(low, high, strict=True))),
+            (high[0] + low[0]) / 2,
+            (high[1] + low[1]) / 2,
+            low[2],
+        )
+        check_obstacles("continuous " + key, envelope, fixed, report)
+        report.test(envelope, protected, "continuous " + key + " / work")
+        report.test(envelope, belt, "continuous " + key + " / belt")
+    for label in ("psu", "switch", "grbl", "buck", "gateway", "spark", "perfboard", RACK + "_1"):
+        for n in range(1, 9):
+            route_name = f"phone_{n:02d}_charge"
+            report.test(fixed[route_name], fixed[label], route_name + " against " + label)

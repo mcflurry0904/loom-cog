@@ -76,10 +76,8 @@ def test_motion(cfg):
         assert_solid(cots.fov(cam, 100), (d, d, 100))
         with pytest.raises(ValueError):
             cots.fov(cam, 0)
-    assert_solid(cots.fan_120(c), (120, 120, 25))
     assert_solid(cots.mgn12h(c), (45.4, 27, 10))
     assert_solid(cots.nema17(c), (42.3, 42.3, 64))
     assert_solid(cots.idler(c), (18, 18, 8.5))
     with pytest.raises(ValueError, match="invalid sleeve"):
         cots.sleeve(5, 6, 1)
-    assert_solid(cots.control_box(c), (95, 150, 110))

@@ -53,7 +53,7 @@ def fit_test_coupon(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
         drills.append(at(tool.adjust(size, thickness), x, -1.5 * py))
         holes.append(Hole(f"{size}-slot", (x, -1.5 * py, web / 2), "Z", nominal, web))
     return PartArtifact(
-        "fit_test_coupon",
+        "tolerance_coupon",
         "首单公差试片",
         cut(stock, *drills),
         process,

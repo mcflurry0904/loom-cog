@@ -7,7 +7,7 @@ import build123d as b
 
 from loom_cog import cots
 from loom_cog.model import PartArtifact, Wall
-from loom_cog.primitives import at, gusset, join, pattern, plate, slot, window
+from loom_cog.primitives import at, gusset, join, pattern, plate, window
 from loom_cog.specs import DEFAULT_PRINT, Specs
 
 from .fixtures import Drill, round_root, slab
@@ -139,6 +139,7 @@ def _plate(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
     for sign in (-1, 1):
         d.add("camera root", (sign * 12, y, -31), "Y", "m3", t)
         d.add("strain relief", (sign * 10, y, 34), "Y", "m3", t)
+
     d.bores.extend(
         [
             slab(22, 20, t, (0, y, h.coil_z), f.fillet_mm),
@@ -244,37 +245,66 @@ def _hand(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
             f"Optical centre (0, {y:.2f}, {z:.2f})",
             f"Clear half-angle {cam.fov_half_angle_deg:g} deg",
         ),
-        {"M3x14 + 平垫 + 防松螺母": 2, "M3x10 + 外侧绝缘垫 + 防松螺母（手眼板直接贴底）": 4},
+        {
+            "M3x18 + 平垫 + 防松螺母（相机根部与背面压口共用）": 2,
+            "M3x10 + 外侧绝缘垫 + 防松螺母（手眼板直接贴底）": 4,
+        },
         zones,
     )
 
 
+def cable_exit(h: Head) -> tuple[float, float, float]:
+    # Below the lowest (negative) GT2 plane, with the original camera bolts shared.
+    return (0, h.beam_y, -36)
+
+
 def _anchor(h: Head, zones: dict[str, b.Solid]) -> PartArtifact:
     cfg = h.specs
-    f = cfg.features
+    f, wire = cfg.features, cfg.cots.harness
     t = f.lug_mm
     d = Drill(cfg, h.process)
-    y = h.face_y - t / 2
-    stock = slab(36, 26, t, (0, y, 41), 2 * f.fillet_mm)
+    face = h.face_y + f.faceplate_mm
+    _, y, z = cable_exit(h)
+    gap = cfg.processes[h.process].clearance_normal_mm
+    width = wire.width_mm + 2 * gap
+    height = wire.thickness_mm + 2 * gap
+    length = f.loom_clamp_length_mm
+    low = z - height / 2 - t
+    end = y + width / 2 + t
+    tab = slab(36, -27.5 - low, t, (0, face + t / 2, (-27.5 + low) / 2), 0)
+    foot = at(plate(length, end - face, t), 0, (face + end) / 2, low)
+    sleeve = at(plate(length, width + 2 * t, height + 2 * t), 0, y, low)
+    d.bores.append(at(plate(length, width, height), 0, y, z - height / 2))
     for sign in (-1, 1):
-        d.add("backplate", (sign * 10, y, 34), "Y", "m3", t)
-        tool = slot(f.tie_width_mm, f.tie_length_mm - f.tie_width_mm, t, 90).rotate(b.Axis.X, 90)
-        d.bores.append(at(tool, sign * 7, h.face_y, 47))
+        d.add("backplate", (sign * 12, face + t / 2, -31), "Y", "m3", t)
+    # Two transverse tie passages through the cheek walls straddle the ribbon.
+    for sign in (-1, 1):
+        d.bores.append(
+            at(plate(f.tie_width_mm, t, height), 0, y + sign * (width + t) / 2, z - height / 2)
+        )
     return PartArtifact(
         "umbilical_anchor",
-        "滑车线束应力释放片",
-        d.finish(stock),
+        "滑车贴背水平扁线压口",
+        d.finish(join(tab, foot, sleeve)),
         h.process,
         "carriage",
-        (Wall("tie bridge", (0, y, 47), "Y"),),
+        (
+            Wall("rear flange", (0, face + t / 2, -31), "Y"),
+            Wall("roof", (length / 4, y, z + height / 2 + t / 2), "Z"),
+        ),
         tuple(d.holes),
         (
-            "2 x M3   /   20 pitch",
-            f"2 x {f.tie_width_mm:g} x {f.tie_length_mm:g} tie slots",
-            "Route a service loop above the X rail",
+            "Rear face / shared camera M3 pair",
+            f"Horizontal passage {width:g} x {height:g}",
+            "Bind silicone jacket through side slots below lower belt",
         ),
-        {"M3x14 + 平垫 + 防松螺母": 2, "2.5 mm 尼龙扎带": 1},
-        zones,
+        {"2.5 mm 尼龙扎带": 1},
+        {
+            **zones,
+            "flat": at(
+                plate(length, wire.width_mm, wire.thickness_mm), 0, y, z - wire.thickness_mm / 2
+            ),
+        },
     )
 
 

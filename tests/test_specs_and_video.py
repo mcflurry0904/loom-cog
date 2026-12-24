@@ -21,7 +21,8 @@ def test_matrix_and_provenance():
         "solenoid_actuator",
         "hand_camera_uvc",
         "sentry_camera_4k",
-        "control_box",
+        "electronics",
+        "harness",
         "phones/matrix_67.yaml",
     } <= cfg.verify_before_order.keys()
     result = CliRunner().invoke(app, ["validate-specs"])
@@ -31,11 +32,11 @@ def test_matrix_and_provenance():
 @pytest.mark.parametrize(
     "path,before,after",
     [
-        ("processes.yaml", "0.85", '"0.85"'),
-        ("processes.yaml", "0.85", ".nan"),
+        ("processes.yaml", "0.19", '"0.19"'),
+        ("processes.yaml", "0.19", ".nan"),
         ("processes.yaml", "min_wall_mm: 2.0", "min_wall_mm: 4.0"),
         ("processes.yaml", "price_cny_per_g:", "price_cny_per_cm2:"),
-        ("processes.yaml", "taobao_mjf_pa12:", "other_print:"),
+        ("processes.yaml", "taobao_fdm_petg:", "other_print:"),
         ("cots.yaml", "width_mm: 20.0", "unknown: 20.0"),
         ("cots.yaml", "\n  verified: false", "\n  verified: true"),
         ("cots.yaml", "nominal_diameter_mm: 4.0", "nominal_diameter_mm: 3.0"),

@@ -2,13 +2,13 @@
 # 首单打印 fit_test_coupon 后，请将实测最顺手的松紧值回填到对应工艺下。
 
 processes:
-  taobao_mjf_pa12:
-    display_name: "淘宝/嘉立创 MJF/SLS PA12 黑色尼龙"
+  taobao_fdm_petg:
+    display_name: "整单 FDM 黑色 PETG"
     category: "3d_print"
     export_formats: ["step", "3mf"]
-    color_hint: "matte_pa12_black"
+    color_hint: "matte_petg_black"
     verified: false
-    source: "nominal_jlc_mjf_spec"
+    source: "nominal_petg_batch"
     bed_max_mm: [250.0, 250.0, 250.0]
     min_wall_mm: 2.0
     structural_wall_mm: 2.5
@@ -21,9 +21,9 @@ processes:
     slot_width_offset_mm: 0.30     # 腰型槽宽度补偿（吸收型材与代工误差）
     extrusion_slot_boss_clearance_mm: 0.20
     # 成本估算模型（用于下单前控本与减重优化）
-    density_g_per_cm3: 1.01
-    price_cny_per_g: 0.85
-    min_order_price_cny: 8.0
+    density_g_per_cm3: 1.27
+    price_cny_per_g: 0.19
+    min_order_price_cny: 0.0
 
   taobao_sla_tough_8200:
     display_name: "淘宝/嘉立创 SLA 韧性类ABS树脂 (8200/黑韧)"
@@ -46,11 +46,11 @@ processes:
     price_cny_per_g: 0.55
     min_order_price_cny: 6.0
 
-  taobao_laser_fr4:
-    display_name: "淘宝 CNC/激光切割 黑色 FR4 玻纤板 (3.0mm)"
+  taobao_laser_acrylic:
+    display_name: "激光切割 哑光磨砂黑亚克力 (3.0mm)"
     category: "sheet_cut"
     export_formats: ["dxf", "step"]
-    color_hint: "fr4_matte_black"
+    color_hint: "acrylic_matte_black"
     verified: false
     source: "nominal_laser_spec"
     bed_max_mm: [600.0, 600.0, 10.0]
@@ -64,9 +64,9 @@ processes:
     hole_diameter_offset_mm: 0.20
     slot_width_offset_mm: 0.25
     extrusion_slot_boss_clearance_mm: 0.20
-    density_g_per_cm3: 1.85
-    price_cny_per_cm2: 0.045
-    min_order_price_cny: 25.0
+    density_g_per_cm3: 1.19
+    price_cny_per_cm2: 0.019
+    min_order_price_cny: 35.0
 
   taobao_laser_alu_5052:
     display_name: "淘宝 激光切割 阳极黑 5052 铝板 (2.5mm)"
@@ -92,6 +92,18 @@ processes:
 
 # 跨工艺设计约束。间隙和孔径补偿仍由各自工艺控制。
 features:
+  vent_inset_mm: 9.0
+  vent_radius_mm: 4.0
+  acrylic_web_mm: 6.0
+  edge_slot_travel_mm: 2.0
+  charge_span_mm: 14.0
+  charge_width_mm: 6.0
+  charge_offset_mm: 4.0
+  rack_width_mm: 160.0
+  rack_depth_mm: 120.0
+  rack_web_mm: 10.0
+  rack_ear_mm: 18.0
+  loom_clamp_length_mm: 16.0
   boss_height_mm: 1.8
   nominal_key_mm: 6.0
   adjustment_mm: 5.0
@@ -99,10 +111,6 @@ features:
   clamp_floor_mm: 2.5
   lug_mm: 4.0
   pad_lift_mm: 4.5
-  fan_foot_mm: 16.5
-  fan_web_mm: 3.0
-  fan_tube_mm: 12.0
-  fan_tie_offset_mm: 5.0
   countersink_angle_deg: 90.0
   faceplate_mm: 4.0
   heavy_plate_mm: 6.0

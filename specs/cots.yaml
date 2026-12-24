@@ -54,6 +54,7 @@ linear_rail_mgn12h:
   name: "MGN12H 微型直线导轨滑块"
   verified: false
   source: "nominal_hiwin_mgn12h_datasheet"
+  guide_length_mm: 500.0
   rail_width_mm: 12.0
   rail_height_mm: 8.0
   carriage_length_mm: 45.4
@@ -64,7 +65,7 @@ linear_rail_mgn12h:
   thread_size: "m3"
 
 stepper_nema17:
-  name: "42 步进电机 (NEMA 17, 机身长 40mm)"
+  name: "17HS4401 步进电机 (NEMA 17, 机身长 40mm)"
   verified: false
   source: "nominal_nema17_standard"
   body_width_mm: 42.3
@@ -131,7 +132,7 @@ hand_camera_uvc:
   fov_half_angle_deg: 32.0
 
 sentry_camera_4k:
-  name: "高空 4K 广角 UVC 哨兵相机模组 (38x38mm 或 带壳版)"
+  name: "800 万无畸变定焦 UVC 哨兵裸板及隔柱安装包络"
   verified: false
   verify_before_order: true
   source: "nominal_4k_uvc_module"
@@ -145,35 +146,12 @@ sentry_camera_4k:
   fov_half_angle_deg: 42.0  # 水平半视角，4K 16:9；须实拍核对
   sensor_aspect: 1.7777777777777777
 
-cooling_fan_120:
-  name: "12025 静音散热风扇 (120x120x25mm)"
-  verified: false
-  source: "nominal_standard_12025_fan"
-  width_mm: 120.0
-  depth_mm: 120.0
-  thickness_mm: 25.0
-  hole_pitch_mm: 105.0
-  hole_diameter_mm: 4.5
-
 silicone_pad:
   name: "自粘防滑减震硅胶垫片 (1.0mm 厚)"
   verified: false
   source: "nominal_standard_silicone_sheet"
   thickness_mm: 1.0
   compression_allowance_mm: 0.2
-  fan_ring_outer_mm: 12.0
-  fan_ring_inner_mm: 4.5
-
-control_box:
-  name: "侧挂电控盒 (GRBL 主控 + 电源 + IEC 插座)"
-  verified: false
-  verify_before_order: true
-  source: "nominal_video_reference"
-  width_mm: 150.0
-  depth_mm: 95.0
-  height_mm: 110.0
-  mounting_hole_pitch_x_mm: 120.0
-  mounting_hole_pitch_z_mm: 80.0
 
 gt2_clamp:
   name: "GT2 金属齿形压条（配 M3）"
@@ -190,7 +168,7 @@ y_bridge:
   verified: false
   source: nominal_y_end_adapter
   verify_before_order: true
-  guide_length_mm: 530.0
+  clip_pitch_mm: 20.0
   width_mm: 32.0
   depth_mm: 45.0
   height_mm: 42.0
@@ -199,10 +177,10 @@ y_bridge:
   spacer_diameter_mm: 12.0
 
 vise_hardware:
-  name: "M4 顶置滚花螺钉、方颈 T 形滑母及固定沉头螺钉"
+  name: "M4 顶置内六角螺钉、方颈 T 形滑母及固定沉头螺钉"
   verified: false
   source: nominal
-  knob_diameter_mm: 12.0
+  knob_diameter_mm: 7.0
   knob_depth_mm: 4.0
   thread_pitch_mm: 0.7
   lock_length_mm: 10.0
@@ -213,3 +191,26 @@ vise_hardware:
   foot_thickness_mm: 2.5
   mount_length_mm: 12.0
   flat_head_mm: 8.0
+
+harness:
+  name: 贴背硅胶扁线及锰钢片
+  verified: false
+  source: nominal
+  width_mm: 12.0
+  thickness_mm: 4.0
+  fold_radius_mm: 20.0
+  strip_mm: 0.5
+  charge_diameter_mm: 3.0
+  lead_diameter_mm: 4.0
+
+electronics:
+  name: 双层设备最大安装包络（含绝缘座）
+  verified: false
+  source: nominal
+  psu_mm: [129.0, 97.0, 30.0]
+  grbl_mm: [70.0, 55.0, 33.0]
+  buck_mm: [70.0, 38.0, 22.0]
+  spark_mm: [70.0, 46.0, 19.0]
+  gateway_mm: [66.0, 54.0, 24.0]
+  switch_mm: [16.0, 28.0, 25.0]
+  standoff_mm: 39.0

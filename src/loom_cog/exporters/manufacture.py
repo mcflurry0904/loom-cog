@@ -10,6 +10,7 @@ from loom_cog.build import Build
 from loom_cog.parts.z_head_carriage import Head
 from loom_cog.specs import Specs
 
+from .bundles import PETG
 from .single import write_json, write_part
 
 
@@ -25,12 +26,22 @@ def budget(job: Build) -> float:
     return round(sum(r.count * r.unit_cny for r in p.lines) + p.extrusion_cny_per_m * length, 2)
 
 
+def totals(job: Build) -> dict[str, float]:
+    external = budget(job)
+    gateway = job.cfg.purchasing.gateway
+    return {
+        "custom_cny": job.price,
+        "hardware_cots_cny": external,
+        "hardware_total_cny": round(job.price + external, 2),
+        "with_gateway_cny": round(job.price + external + gateway.count * gateway.unit_cny, 2),
+    }
+
+
 def measuring(cfg: Specs) -> str:
     p, c = cfg.phone, cfg.cots
     u, b = p.usb_port_keepout, p.camera_bump_keepout
     s = c.solenoid_actuator
     hand, sentry = c.hand_camera_uvc, c.sentry_camera_4k
-    box = c.control_box
     bridge = c.y_bridge
     stack = cots.IdlerStack(cfg)
     idler, drive = c.gt2_idler_pulley, c.gt2_drive_pulley
@@ -59,15 +70,15 @@ def measuring(cfg: Specs) -> str:
 尺寸单位 mm。下列数值是本次模型的输入。请记录型号、批次、测量人和日期。先改对应 YAML，再把实测项目的来源改成测量记录，确认后设 verified 为 true 并解除 verify_before_order 标记。
 
 - [ ] **试片与五金**。按列试 M3、M4、M5。按行记录紧配孔、补偿孔与六角槽、宽松孔、腰孔。核对真实头径、头高、螺母对边与厚度，验证垫圈和扳手操作空间，再更新 processes.yaml。
-- [ ] **型材与板材**。量 2020 槽口、深度、槽唇、T 母可用啮合深度和实际外宽。核对下料直角度、梁距、台面板厚与平面度。四只脚座标称受载高 {c.frame_foot.installed_height_mm:g}，核对端面接口、平稳性及电控箱底部离桌间隙。确认垫片压缩后仍有净空，按叠厚重新选螺钉长度。
+- [ ] **型材与板材**。量 2020 槽口、深度、槽唇、T 母可用啮合深度和实际外宽。核对下料直角度、梁距、台面板厚与平面度。四只脚座标称受载高 {c.frame_foot.installed_height_mm:g}，核对端面接口、平稳性及电控架底部离桌间隙。确认垫片压缩后仍有净空，按叠厚重新选螺钉长度。
 - [ ] **八台手机逐台量**。默认 {p.model_id}，外廓 {p.body.width_mm:g} × {p.body.height_mm:g} × {p.body.thickness_mm:g}，圆角 R{p.body.corner_radius_mm:g}。核对屏幕四边、各键起止与凸出、保护膜和壳。背摄距左/上 {b.from_left_mm:g}/{b.from_top_mm:g}，占地 {b.width_mm:g} × {b.height_mm:g}，凸出 {b.protrusion_mm:g}。检查六托点受力和背部风道。
-- [ ] **虎钳**。核对预弯头宽度和下穿距离、镜组距左右边的小余量、按键禁区与 24–114 mm 窗口。复核两颗沉头螺钉、导向凸键、低头手轮（Ø{hw.knob_diameter_mm:g} × {hw.knob_depth_mm:g}）与 T 母（方颈边长 {hw.neck_width_mm:g}、高 {hw.neck_height_mm:g}，肩部 {hw.foot_width_mm:g} × {hw.foot_length_mm:g} × {hw.foot_thickness_mm:g}，长边跨槽）。核对肩面跨槽宽度、螺纹啮合和松一圈的防转效果。实装最高点不得超过 9.5 mm。
+- [ ] **虎钳**。核对预弯头宽度和下穿距离、镜组距左右边的小余量、按键禁区与 24–114 mm 窗口。复核两颗沉头螺钉、导向凸键、内六角头（Ø{hw.knob_diameter_mm:g} × {hw.knob_depth_mm:g}）与 T 母（方颈边长 {hw.neck_width_mm:g}、高 {hw.neck_height_mm:g}，肩部 {hw.foot_width_mm:g} × {hw.foot_length_mm:g} × {hw.foot_thickness_mm:g}，长边跨槽）。核对肩面跨槽宽度、螺纹啮合和松一圈的防转效果。实装最高点不得超过 9.5 mm。
 - [ ] **弯头**。USB-C 中心横偏 {u.offset_from_center_x_mm:g}，插头 {u.plug_width_mm:g} × {u.plug_thickness_mm:g}，向前伸出 {u.elbow_reach_mm:g}，总路径 {u.plug_and_bend_length_mm:g}。带线实插，核对向背面转折方向和下穿包络。
 - [ ] **运动**。MGN12H 孔距 {c.linear_rail_mgn12h.hole_pitch_x_mm:g} × {c.linear_rail_mgn12h.hole_pitch_y_mm:g}，核对滑块与导轨装好后的总高、偏心和有效行程。端座包络 {bridge.width_mm:g} × {bridge.depth_mm:g} × {bridge.height_mm:g}，内移 {bridge.inboard_mm:g}。核对端座承台、转向轮高度、GT2 压条孔距和皮带路径。电机孔距 {c.stepper_nema17.mounting_pitch_mm:g}，止口 Ø{c.stepper_nema17.pilot_boss_diameter_mm:g}，复核轴径、轴长、带轮、惰轮孔和隔套。
 - [ ] **带轮叠高**。同步轮 Ø{drive.outer_diameter_mm:g} × {drive.total_height_mm:g}，内孔 {drive.bore_diameter_mm:g}，带中心距轮底 {drive.belt_centre_from_base_mm:g}。惰轮 Ø{idler.outer_flange_diameter_mm:g} × {idler.total_height_mm:g}，孔径 {idler.bore_diameter_mm:g}。核对 M5 × {idler.axle_length_mm:g} 轴光杆段、锁母有效啮合、下垫 {idler.washer_thickness_mm:g}、底隔套 {stack.base:g}、层间隔套 {stack.between:g}、顶垫 {idler.top_shim_mm:g}。检查 Ø{idler.sleeve_outer_mm:g} 隔套只抵住轴承内圈，手转无卡滞，两层带中心距 {2 * cfg.frame.machine.motion.belt_half_pitch_mm:g}。
 - [ ] **执行器**。{s.body_width_mm:g} × {s.body_depth_mm:g} × {s.body_height_mm:g}，背孔横距 {s.mounting_hole_pitch_mm:g}，核对孔向、孔深、杆径、断电伸长 {s.stylus_total_extension_mm:g}、有效行程 {s.stroke_mm:g}、软头直径及受压变形。
-- [ ] **相机**。手眼板 {hand.pcb_width_mm:g} × {hand.pcb_height_mm:g} × {hand.pcb_thickness_mm:g}，哨兵壳 {sentry.body_width_mm:g} × {sentry.body_depth_mm:g} × {sentry.body_height_mm:g}。孔距 {hand.mounting_hole_pitch_mm:g}/{sentry.mounting_hole_pitch_mm:g}，核对安装螺纹、镜筒外径与伸出、背面元件、插线空间。另用标定板实拍有效视场、畸变、焦距与工作距离，确认哨兵水平半角 {sentry.fov_half_angle_deg:g}° 和 16∶9 裁切。
-- [ ] **散热与电控**。风扇厚 {c.cooling_fan_120.thickness_mm:g}，四孔距 {c.cooling_fan_120.hole_pitch_mm:g}、孔径 {c.cooling_fan_120.hole_diameter_mm:g}。确认胶垫硬度与实际厚度。箱体 {box.width_mm:g} × {box.depth_mm:g} × {box.height_mm:g}，孔距 {box.mounting_hole_pitch_x_mm:g} × {box.mounting_hole_pitch_z_mm:g}，从箱内复核螺钉、接口、开关、通风和线束出线空间。
+- [ ] **相机**。手眼板 {hand.pcb_width_mm:g} × {hand.pcb_height_mm:g} × {hand.pcb_thickness_mm:g}，哨兵含隔柱包络 {sentry.body_width_mm:g} × {sentry.body_depth_mm:g} × {sentry.body_height_mm:g}。孔距 {hand.mounting_hole_pitch_mm:g}/{sentry.mounting_hole_pitch_mm:g}，核对安装螺纹、镜筒外径与伸出、背面元件、插线空间。另用标定板实拍有效视场、畸变、焦距与工作距离，确认哨兵水平半角 {sentry.fov_half_angle_deg:g}° 和 16∶9 裁切。
+- [ ] **电控与布线**。按 electronics 逐项复测电源、带插头板卡和绝缘隔柱。量右端座侧牙孔距、12 × 4 扁线、锰钢弹片最小允许动态弯曲半径及各段余长。核对下穿线外径，确认扎带受力处没有拉扯排针。开放挂架需另核端子防护、接地、绝缘、供电容量与温升。
 
 仍待确认的配置项（含未选模板）为 {", ".join(cfg.verify_before_order) or "无"}。
 """
@@ -78,11 +89,13 @@ def bom(job: Build) -> str:
     lines = [
         "# Loom Cog · 加工与采购清单",
         "",
-        "**打样版，待实测。** 先订试片，再试装单槽和单个执行头。复核并重新编译后才批量下单。",
+        "**标称打样版，verified: false。** 卡尺复测、试片及单槽试装通过后确认批次。",
         "",
         "## 定制件",
         "",
-        "优先交付 STEP，3MF 为同件备选，不重复下单。底板交付 1∶1 毫米 DXF，FR4 优先询专业 CNC 板切。由工厂确认刀径、内角、补偿与材料适用性。",
+        "打印上传 STEP，3MF 为同件备选。底板交付 1∶1 毫米 DXF，3 mm 哑光磨砂黑亚克力激光切割，成品筋宽 ≥6 mm。",
+        "",
+        PETG if job.process == "taobao_fdm_petg" else cfg.processes[job.process].display_name,
         "",
         "| 品名 | 工艺 | 件数 | 单重 g | 单价 元 | 小计 元 | 上传文件 |",
         "|---|---|---:|---:|---:|---:|---|",
@@ -95,7 +108,7 @@ def bom(job: Build) -> str:
         n = job.count(key)
         lines.append(
             f"| {part.display_name} | {stock.display_name} | {n} | {r.mass_g:.2f} | "
-            f"{r.unit_price_cny:.2f} | {n * r.unit_price_cny:.2f} | [{key}.{ext}]({key}/{key}.{ext}) |"
+            f"{r.unit_price_cny:.4f} | {n * r.unit_price_cny:.2f} | [{key}.{ext}]({key}/{key}.{ext}) |"
         )
         for item, count in part.hardware.items():
             hardware[item] += n * count
@@ -104,7 +117,9 @@ def bom(job: Build) -> str:
             "",
             (
                 f"**本包定制小计 {job.price:.2f} 元，净重 {job.mass:.2f} g。** "
-                "按每件取起步价与计算价的较大值，打印按净克重，板材按矩形毛坯面积。价格来自 processes.yaml，实际以供应商报价为准。"
+                f"打印 CAD 实体折重 {job.print_mass:.3f} g，含试片。板材按矩形毛坯面积计价。"
+                "PETG 以实体净体积 × 1.27 g/cm³、整单 ¥0.19/g 预算，取消单件最低价。"
+                "按未舍入数据合计，表中分项四舍五入。未扣填充空隙，实际克重以含支撑的切片为准。"
             ),
             "",
         ]
@@ -145,12 +160,31 @@ def bom(job: Build) -> str:
             lines.append(
                 f"| {entry.name} | {entry.count} | {entry.unit_cny:.2f} | {entry.count * entry.unit_cny:.2f} |"
             )
+        gateway = cfg.purchasing.gateway
         lines.extend(
             [
                 "",
-                f"**外购预算 {budget(job):.2f} 元，含试片及整机定制的合计预算 {job.price + budget(job):.2f} 元。**",
+                "## 独立列示内置边缘网关",
                 "",
+                f"{gateway.name} × {gateway.count}，共 {gateway.count * gateway.unit_cny:.2f} 元。运行 loom-gateway、双摄推流及 BLE 手机电量和电池温度接收。供电按 loom-spark 八路通断设计，未测试固件与电气性能。",
+                "",
+                "## 整机预算对比（元）",
+                "",
+                "| 项目 | 上轮 | 本轮 | 节省 | 降幅 |",
+                "|---|---:|---:|---:|---:|",
             ]
+        )
+        for label, old, value in zip(
+            ("定制件小计", "纯硬件外购小计", "纯硬件整机总计", "含内置边缘网关完整落地总价"),
+            (861.42, 1803.55, 2664.97, 2664.97),
+            totals(job).values(),
+            strict=True,
+        ):
+            lines.append(
+                f"| {label} | {old:.2f} | {value:.2f} | {old - value:.2f} | {(1 - value / old):.2%} |"
+            )
+        lines.extend(
+            ["", "上轮未单列网关，末行以原整机总价为基准。预算已含试片。所有金额均为估价。", ""]
         )
     lines.extend(["## 随件五金展开", "", "| 规格与套件 | 件 / 套 |", "|---|---:|"])
     lines.extend(f"| {item} | {n} |" for item, n in sorted(hardware.items()))
@@ -228,6 +262,8 @@ def manufacture(folder: Path, job: Build) -> None:
             "parts": records,
             "custom_total_cny": job.price,
             "custom_mass_g": job.mass,
+            "print_solid_mass_g": job.print_mass,
+            "budget": totals(job) if job.assembly else None,
             "cots_allowance_cny": budget(job) if job.assembly else None,
             "verify_before_order": list(job.cfg.verify_before_order),
             "assembly_report": "assembly.json" if job.assembly else None,

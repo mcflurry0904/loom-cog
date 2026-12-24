@@ -7,12 +7,12 @@ import build123d as b
 
 from loom_cog import cots
 from loom_cog.parts.deck_plate import stiffener_points, supports
-from loom_cog.parts.gantry_and_enclosure_kit import box_thickness
 from loom_cog.parts.sentry_boom_kit import datums, optics
+from loom_cog.parts.wiring_kit import devices
 from loom_cog.primitives import Point, at, cut, cylinder, join, plate
 from loom_cog.specs import Specs
 
-from .layout import Layout, fans, guide_height
+from .layout import Layout, guide_height
 
 
 @dataclass(frozen=True)
@@ -73,9 +73,6 @@ def beams(cfg: Specs) -> list[Beam]:
             max(x for x, y in pad_points) - h - inner,
         )
     )
-    pitch = cfg.cots.cooling_fan_120.hole_pitch_mm
-    for i, y in enumerate(sorted({y + dy for x, y in fans(cfg) for dy in (-pitch / 2, pitch / 2)})):
-        rails.append(Beam(f"fan_rail_{i}", "X", (left, y, low), width))
     foot, corner, stage = datums(cfg)
     rails.extend(
         [
@@ -125,10 +122,6 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
     for i, (x, y) in enumerate(stiffener_points(cfg)):
         solids[f"stiffener_bolt_{i}"] = at(screw, x, y, washer_t)
         solids[f"stiffener_washer_{i}"] = at(washer, x, y)
-    for i, (x, y) in enumerate(fans(cfg)):
-        solids[f"fan_{i}"] = at(
-            cots.fan_120(c), x, y, z.fan_top_z - c.cooling_fan_120.thickness_mm - z.deck_top_z
-        )
     for i, mount in enumerate(layout["nema17_corner_mount"]):
         solids[f"motor_{i}"] = mount.apply(at(cots.nema17(c), m.motion.motor_spindle_x_mm))
         solids[f"drive_{i}"] = mount.apply(at(cots.drive_pulley(cfg), m.motion.motor_spindle_x_mm))
@@ -145,9 +138,9 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
     ).rotate(b.Axis.Y, 90)
     for i, x in enumerate((m.rails_mm.left, m.rails_mm.right)):
         solids[f"Y guide {i}"] = at(
-            plate(rail.rail_width_mm, bridge.guide_length_mm, rail.rail_height_mm),
+            plate(rail.rail_width_mm, rail.guide_length_mm, rail.rail_height_mm),
             x,
-            -(m.rails_mm.front + m.rails_mm.back) / 2,
+            -m.rails_mm.back + h / 2 - rail.guide_length_mm / 2,
             upper + h,
         )
         for key in ("nema17_corner_mount", "idler_corner_mount"):
@@ -156,10 +149,6 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
                 solids[f"{saddle.name}_pillar_{j}"] = saddle.apply(
                     at(support, -bridge.spacer_mm, dy, upper - saddle.offset[2])
                 )
-    solids["controller"] = at(
-        cots.control_box(c),
-        m.rails_mm.right + h + box_thickness(cfg),
-        -m.motion.controller_y_mm,
-        (z.lower_rail_center_z + z.mid_rail_center_z) / 2 - z.deck_top_z,
-    )
+    rack = layout["open_electronics_mount"][0]
+    solids.update({name: rack.apply(obj) for name, obj in devices(cfg).items()})
     return solids

@@ -1,6 +1,7 @@
 """Fail-closed B-Rep gates. Measurements are taken from the finished solid."""
 
 from dataclasses import dataclass
+from itertools import combinations
 from math import dist, isfinite
 
 import build123d as b
@@ -141,7 +142,35 @@ def estimate(p: ProcessSpec, volume: float, dimensions: Point) -> tuple[float, f
         ):
             raise Rejected("sheet thickness or material rate")
         price = w * d / 100 * p.price_cny_per_cm2
+    # Retain unrounded unit costs for batch-priced prints.
+    if p.min_order_price_cny == 0:
+        return mass, price
     return mass, round(max(price, p.min_order_price_cny), 2)
+
+
+def minimum_ligament(face: b.Face, limit: float) -> float:
+    """OCCT wire distance including the outer border, arcs and oblique shoulders."""
+    outlines = [(wire, wire.bounding_box()) for wire in face.wires()]
+    best = float("inf")
+    for (a, box), (other, peer) in combinations(outlines, 2):
+        # This lower bound can only discard pairs that cannot improve best.
+        if (
+            max(
+                box.min.X - peer.max.X,
+                peer.min.X - box.max.X,
+                box.min.Y - peer.max.Y,
+                peer.min.Y - box.max.Y,
+            )
+            >= best
+        ):
+            continue
+        gap = a.distance_to(other)
+        if not isfinite(gap) or gap < max(6.0, limit) - 1e-7:
+            raise Rejected(f"acrylic ligament {gap:g} mm at {box} / {peer}")
+        best = min(best, gap)
+    if not isfinite(best):
+        raise Rejected("missing deck apertures")
+    return best
 
 
 def inspect(part: PartArtifact, cfg: Specs) -> Inspection:
@@ -156,6 +185,11 @@ def inspect(part: PartArtifact, cfg: Specs) -> Inspection:
         raise Rejected(f"{part.part_id}: missing or ambiguous inspection probes")
     probes = Probes(solid)
     walls = {w.name: probes.wall(w, p) for w in part.walls}
+    if part.part_id == "deck_plate":
+        top = solid.faces().sort_by(b.Axis.Z)[-1]
+        if len(top.inner_wires()) != 90:
+            raise Rejected("missing deck apertures")
+        walls["minimum ligament"] = minimum_ligament(top, cfg.features.acrylic_web_mm)
     error = max(probes.hole(h) for h in part.holes)
     intersections = {}
     for name, zone in part.keepouts.items():

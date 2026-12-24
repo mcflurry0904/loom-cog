@@ -40,7 +40,7 @@ def compiled(tmp_path_factory, cfg):
 def test_machine_report(compiled):
     job, root = compiled
     report = read(root / "manufacture" / "assembly.json")
-    assert len(report["beams"]) >= 24
+    assert len(report["beams"]) == 21
     gates = report["checks"]
     assert len(gates["seats_mm"]) >= 90
     assert max(gates["seats_mm"].values()) <= 1e-5
@@ -63,15 +63,15 @@ def test_machine_report(compiled):
         for p in (job.cfg.phone_for(s) for s in job.cfg.frame.phone_slots.layout)
         for k in ("usb_c", "air", "camera_bump", "screen", "button_0")
     )
-    assert gates["travel_mm"]["controller to bench"] == pytest.approx(10)
+    assert gates["travel_mm"]["rack to bench"] == pytest.approx(10)
     assert tuple(beam["start"] for beam in report["beams"] if beam["name"] == "X beam") == (
         [-40, -156, 146],
     )
     assert [s.bounding_box().min.Z for k, s in job.scene.items() if k.startswith("foot_")] == [
         -120
     ] * 4
-    assert gates["travel_mm"]["X guide end margin"] == pytest.approx(17.3)
-    assert gates["travel_mm"]["Y guide 0 end margin"] == pytest.approx(13.3)
+    assert gates["travel_mm"]["X guide end margin"] == pytest.approx(27.3)
+    assert gates["travel_mm"]["Y guide 0 end margin"] == pytest.approx(18.3)
     margins = [v for k, v in gates["travel_mm"].items() if k.endswith("release margin")]
     assert len(margins) == 8 and min(margins) >= 5.0
     assert min(margins) == pytest.approx(7.5)
@@ -93,7 +93,7 @@ def test_machine_report(compiled):
         + job.cfg.vise.min_thickness_mm
         + job.cfg.cots.solenoid_actuator.stroke_mm
     )
-    assert set(report["mounts"]) == set(job.parts) - {"fit_test_coupon"}
+    assert set(report["mounts"]) == set(job.parts) - {"tolerance_coupon"}
 
 
 def test_review_and_seating(compiled):
@@ -101,7 +101,7 @@ def test_review_and_seating(compiled):
     scene = job.scene
     assert sum(k.startswith("phone_vise_") and k.endswith("_knob") for k in scene) == 16
     assert sum("_pad_" in k for k in scene) == 104
-    assert sum("_ring_" in k for k in scene) == 24
+    assert not any(k.startswith(("fan_", "controller", "control_box")) for k in scene)
     assert sum(k.startswith("hand_cam_bracket_spacer") for k in scene) == 0
     assert scene["hand"].bounding_box().max.Z == pytest.approx(
         scene["hand_cam_bracket"].bounding_box().min.Z
@@ -122,7 +122,7 @@ def test_order_separation(compiled):
     job, root = compiled
     for name, extension, n in (
         ("00_coupon", ".step", 1),
-        ("01_print", ".step", 14),
+        ("01_print", ".step", 15),
         ("02_sheet", ".dxf", 1),
     ):
         with ZipFile(root / "orders" / (name + ".zip")) as archive:
@@ -132,7 +132,7 @@ def test_order_separation(compiled):
             assert "cable_clip_2020.step" not in files
             assert len(files) == n
             assert "元" not in note and "预算" not in note
-            assert ("fit_test_coupon.step" in files) == (name == "00_coupon")
+            assert ("tolerance_coupon.step" in files) == (name != "02_sheet")
             for filename in files:
                 assert filename.endswith(extension)
                 key = filename.removesuffix(extension)
@@ -150,10 +150,10 @@ def test_manufacturing_roundtrip(compiled):
     folder = root / "manufacture"
     manifest = read(folder / "manifest.json")
     assert len(manifest["parts"]) == len(job.parts) == 16
-    assert sum(p["quantity"] for p in manifest["parts"]) == 52
-    assert sum(p["unit_price_cny"] * p["quantity"] for p in manifest["parts"]) == pytest.approx(
-        job.price
-    )
+    assert sum(p["quantity"] for p in manifest["parts"]) == 40
+    assert round(
+        sum(p["unit_price_cny"] * p["quantity"] for p in manifest["parts"]), 2
+    ) == pytest.approx(job.price)
     assert manifest["custom_total_cny"] == job.price
     assert manifest["cots_allowance_cny"] > 0
     bom = (folder / "MASTER_BOM.md").read_text(encoding="utf8")
@@ -162,7 +162,7 @@ def test_manufacturing_roundtrip(compiled):
     assert "cable_clip_2020" not in job.parts
     assert "下单前卡尺复核清单" in bom and "2020 下料单" in bom and f"{job.price:.2f}" in bom
     assert all(
-        token in guide for token in ("电磁铁", "风扇", "M5", "试片", "镜头", "行程", "张紧", "线束")
+        token in guide for token in ("电磁铁", "挂架", "M5", "试片", "镜头", "行程", "张紧", "线束")
     )
     for record in manifest["parts"]:
         key = record["part_id"]
@@ -179,7 +179,7 @@ def test_manufacturing_roundtrip(compiled):
         if key == "deck_plate":
             assert f"{key}.dxf" in bom and not (sub / f"{key}.3mf").exists()
             dxf = ezdxf.readfile(sub / f"{key}.dxf")
-            assert dxf.units == 4 and len(dxf.modelspace().query("CIRCLE")) >= 300
+            assert dxf.units == 4 and len(dxf.modelspace().query("CIRCLE")) == 20
         else:
             assert f"{key}.step" in bom
             mesh = check_3mf(sub / f"{key}.3mf")
@@ -219,7 +219,7 @@ def test_glb_roundtrip(compiled):
         mass = part.solid.center(b.CenterOf.MASS)
         assert np.allclose(g.center_mass, [mass.X, mass.Z, -mass.Y], atol=0.03, rtol=0)
         hint = item["material_hint"]
-        assert hint["base_color_hex"] == ("#374151" if key == "deck_plate" else "#2B2F36")
+        assert hint["base_color_hex"] == ("#141518" if key == "deck_plate" else "#222428")
         assert g.visual.material.roughnessFactor == pytest.approx(0.85)
         for instance, ref in zip(item["instances"], job.placements[key], strict=True):
             ids.add(instance["instance_id"])
@@ -228,7 +228,7 @@ def test_glb_roundtrip(compiled):
             assert instance["rotation_deg"] == [0, ref.yaw, 0]
             if part.anchor == "slot":
                 assert instance["slot_id"] == ref.slot
-    assert len(ids) == 51
+    assert len(ids) == 39
 
 
 def test_all_world_poses(compiled):
@@ -270,11 +270,11 @@ def test_all_world_poses(compiled):
                 mounted.center_mass, [centre.X, centre.Z, -centre.Y], atol=0.03, rtol=0
             )
             count += 1
-    assert count == sum(len(ms) for ms in job.placements.values()) == 51
+    assert count == sum(len(ms) for ms in job.placements.values()) == 39
 
 
 def test_fail_closed(cfg, tmp_path, monkeypatch):
-    job = check(cfg, DEFAULT_PRINT, "fan_mount")
+    job = check(cfg, DEFAULT_PRINT, "y_rail_harness_clip")
 
     def broken(*args, **kwargs):
         return trimesh.creation.box()
@@ -297,7 +297,9 @@ def test_bad_placement(cfg):
         AssemblyReport().seat(pair, at(pair, z=2.2), "loose")
     parts = catalogue(cfg)
     mounts = layout(cfg)
-    mounts["fan_mount"][0] = replace(mounts["fan_mount"][0], offset=mounts["fan_mount"][1].offset)
+    mounts["nema17_corner_mount"][0] = replace(
+        mounts["nema17_corner_mount"][0], offset=mounts["nema17_corner_mount"][1].offset
+    )
     with pytest.raises(Rejected, match="collision"):
         verify_machine(cfg, parts, mounts, DEFAULT_PRINT)
     mounts = layout(cfg)
@@ -322,9 +324,11 @@ def test_cli(tmp_path):
         assert runner.invoke(app, args).exit_code != 0
     result = runner.invoke(app, ["check", "--part", "phone_vise"])
     assert result.exit_code == 0 and "phone_vise_jaw_x" in result.output
-    output = runner.invoke(app, ["build", "--part", "fan_mount", "--output", str(tmp_path)])
+    output = runner.invoke(
+        app, ["build", "--part", "y_rail_harness_clip", "--output", str(tmp_path)]
+    )
     assert output.exit_code == 0 and not (tmp_path / "twin").exists()
-    assert (tmp_path / "manufacture" / "fan_mount" / "fan_mount.step").is_file()
+    assert (tmp_path / "manufacture" / "y_rail_harness_clip" / "y_rail_harness_clip.step").is_file()
     assert twin.y_up((1, 2, 3)) == (1, 3, -2)
 
 
@@ -350,7 +354,7 @@ def test_separate_measurement_profile(tmp_path):
     publish_to = [*spec, "--output", str(out)]
     assert run.invoke(app, ["check", "--part", "phone_vise_jaw_x", *spec]).exit_code == 0
     assert run.invoke(app, ["coupon", *publish_to]).exit_code == 0
-    doc = read(out / "manufacture" / "fit_test_coupon" / "manifest.json")
+    doc = read(out / "manufacture" / "tolerance_coupon" / "manifest.json")
     assert "key width 5.72" in doc["notes"][-1]
     result = run.invoke(app, ["build", "--part", "phone_vise_jaw_x", "--export-twin", *publish_to])
     assert result.exit_code == 0, result.output
@@ -384,3 +388,81 @@ def test_v2_consumer(compiled):
     np.testing.assert_allclose(face - optics["hand_carriage_mm"], [0, 23.6, 0])
     assert face[1] == pytest.approx(-44.4)
     assert face[1] == pytest.approx(job.parts["hand_cam_bracket"].solid.bounding_box().min.Z)
+
+
+def test_wiring_and_stock(compiled):
+    from loom_cog.assemblies.wiring import flat, stationary
+    from loom_cog.checks import common_volume
+    from loom_cog.parts.sentry_boom_kit import optics
+
+    job, root = compiled
+    cfg = job.cfg
+    manifest = read(root / "twin" / "manifest.json")
+    wire = manifest["wiring"]
+    drive = manifest["drivetrain"]
+    assert drive["guides"] == {"model": "MGN12H", "count": 3, "length_mm": 500}
+    assert drive["motor"] == "17HS4401"
+    assert drive["belt"]["planes_y_mm"] == [124, 168]
+    assert [m["socket_axis"] for m in drive["motors"]] == ["-X", "+X"]
+    for name in ("guide", "Y guide 0", "Y guide 1"):
+        assert max(job.scene[name].bounding_box().size) == pytest.approx(500)
+    assert wire["unit"] == "mm" and wire["up_axis"] == "Y"
+    assert len(wire["charging_cables"]) == 8 and len(wire["motor_cables"]) == 2
+    lines = wire["charging_cables"] + wire["motor_cables"] + [wire["sentry_cable"]]
+    for entry, path in zip(lines, stationary(cfg, job.placements), strict=True):
+        np.testing.assert_allclose(entry["points_mm"], list(map(twin.y_up, path.points)))
+        assert entry["length_mm"] == pytest.approx(path.length)
+    assert 1000 < lines[8]["length_mm"] < 1500 and lines[9]["length_mm"] < 1000
+    for route in lines[:8]:
+        assert route["aperture_mm"] == [14, 6]
+        assert route["points_mm"][2][2] == route["points_mm"][0][2] + 4
+        assert route["points_mm"][2][1] == 0
+        for name in ("open_electronics_mount_1", "grbl", "spark", "psu", "gateway", "buck"):
+            assert job.assembly.booleans_mm3[route["id"] + " against " + name] == 0
+    feed = wire["umbilical_flat"]
+    k = np.array(feed["motion_xy_coefficients"])
+    for x, y in ((0, 0), (400, 400), (0, 400), (133, 254), (400, 0)):
+        path = flat(cfg, job.process, x, y)
+        assert path.length == pytest.approx(feed["length_mm"])
+        xyz = np.array(feed["points_mm"])
+        xyz[:, [0, 2]] += k * ([x, y] - np.array(wire["reference_xy_mm"]))
+        np.testing.assert_allclose(xyz, list(map(twin.y_up, path.points)))
+    assert feed["section_mm"] == [12, 4]
+    assert all(
+        job.assembly.booleans_mm3[f"continuous umbilical_flat_{i:02d} / work"] == 0
+        for i in range(12)
+    )
+    assert job.assembly.seats_mm["loom tied to rack"] < 1e-6
+    assert job.assembly.booleans_mm3["flat 0,0 / parked sentry FOV"] == 0
+    # A moving head in the middle of the image precludes an all-travel optical guarantee.
+    assert common_volume(job.scene["umbilical_flat"], optics(cfg)["sentry_fov"]) > 0
+
+
+def test_v1_order(compiled):
+    job, root = compiled
+    order = read(root / "manufacture" / "manifest.json")
+    stock = order["budget"]
+    assert stock["hardware_total_cny"] == pytest.approx(job.price + stock["hardware_cots_cny"])
+    assert stock["with_gateway_cny"] == pytest.approx(stock["hardware_total_cny"] + 125)
+    assert stock["custom_cny"] == round(job.print_mass * 0.19 + 40.20, 2)
+    assert set(job.parts).isdisjoint({"fan_mount", "control_box_bracket"})
+    assert sum(p["quantity"] for p in order["parts"] if p["process"] == "taobao_fdm_petg") == 39
+    bom = (root / "manufacture" / "MASTER_BOM.md").read_text(encoding="utf8")
+    assert not any(word in bom for word in ("12025", "电控箱", "滚花", "USB Hub", "PA12", "FR4"))
+    with ZipFile(root / "orders" / "01_print.zip") as pkg:
+        note = pkg.read("ORDER.txt").decode("utf-8-sig")
+        for text in (
+            "黑色 PETG",
+            "严禁使用 PLA",
+            "4 圈",
+            "3 圈",
+            "40%",
+            "20%",
+            "0.2 mm",
+            "金属隔离套筒",
+        ):
+            assert text in note and text in bom
+    rack = job.parts["open_electronics_mount"]
+    assert sum(h.axis == "Z" and h.diameter_mm == 5 for h in rack.holes) == 4
+    assert len(job.parts["y_rail_harness_clip"].holes) == 2
+    assert max(job.assembly.booleans_mm3.values()) == 0.0
