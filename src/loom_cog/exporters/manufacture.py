@@ -7,10 +7,11 @@ from pathlib import Path
 from loom_cog import cots
 from loom_cog.assemblies.stock import Beam, beams, cross_beam
 from loom_cog.build import Build
+from loom_cog.parts.deck_plate import stiffener_points, supports
 from loom_cog.parts.z_head_carriage import Head
-from loom_cog.specs import Specs
+from loom_cog.specs import DEFAULT_PRINT, Specs
 
-from .bundles import PETG
+from .bundles import PETG, motor_checks
 from .single import write_json, write_part
 
 
@@ -37,7 +38,18 @@ def totals(job: Build) -> dict[str, float]:
     }
 
 
-def measuring(cfg: Specs) -> str:
+ACRYLIC_WARNING = (
+    "每颗固定螺钉配一只 M4 平垫圈（Ø9 mm），垫于亚克力底面与六角螺母之间。"
+    "锁紧亚克力时务必垫平垫，切勿过度拧紧导致裂纹。"
+)
+
+
+def deck_spacer_height(cfg: Specs) -> float:
+    z = cfg.frame.machine.levels_z_mm
+    return z.deck_bottom_z - z.mid_rail_center_z - cfg.cots.extrusion_2020.width_mm / 2
+
+
+def measuring(cfg: Specs, process: str = DEFAULT_PRINT) -> str:
     p, c = cfg.phone, cfg.cots
     u, b = p.usb_port_keepout, p.camera_bump_keepout
     s = c.solenoid_actuator
@@ -57,6 +69,7 @@ def measuring(cfg: Specs) -> str:
             f"| {slot.slot_id} | {phone.model_id} | {w:g} × {h:g} × {t:g} | {slot.center_x_mm + cfg.vise.left:g} | {slot.center_y_mm - cfg.vise.bottom:g} | {stages:.2f} | {'实测' if phone.verified else '待测'} |"
         )
     rows = "\n".join(stations)
+    motor = "\n".join(f"- [ ] **{note}**" for note in motor_checks(cfg, process))
     return f"""## 手机与虎钳放样
 
 机控坐标单位 mm。实机先校准笔尖，触屏行程仅供限程和顺应性复核。
@@ -73,7 +86,9 @@ def measuring(cfg: Specs) -> str:
 - [ ] **型材与板材**。量 2020 槽口、深度、槽唇、T 母可用啮合深度和实际外宽。核对下料直角度、梁距、台面板厚与平面度。四只脚座标称受载高 {c.frame_foot.installed_height_mm:g}，核对端面接口、平稳性及电控架底部离桌间隙。确认垫片压缩后仍有净空，按叠厚重新选螺钉长度。
 - [ ] **八台手机逐台量**。默认 {p.model_id}，外廓 {p.body.width_mm:g} × {p.body.height_mm:g} × {p.body.thickness_mm:g}，圆角 R{p.body.corner_radius_mm:g}。核对屏幕四边、各键起止与凸出、保护膜和壳。背摄距左/上 {b.from_left_mm:g}/{b.from_top_mm:g}，占地 {b.width_mm:g} × {b.height_mm:g}，凸出 {b.protrusion_mm:g}。检查六托点受力和背部风道。
 - [ ] **虎钳**。核对预弯头宽度和下穿距离、镜组距左右边的小余量、按键禁区与 24–114 mm 窗口。复核两颗沉头螺钉、导向凸键、内六角头（Ø{hw.knob_diameter_mm:g} × {hw.knob_depth_mm:g}）与 T 母（方颈边长 {hw.neck_width_mm:g}、高 {hw.neck_height_mm:g}，肩部 {hw.foot_width_mm:g} × {hw.foot_length_mm:g} × {hw.foot_thickness_mm:g}，长边跨槽）。核对肩面跨槽宽度、螺纹啮合和松一圈的防转效果。实装最高点不得超过 9.5 mm。
+- [ ] **固定底座防裂**。{ACRYLIC_WARNING} 试装后复核螺母有效啮合。
 - [ ] **弯头**。USB-C 中心横偏 {u.offset_from_center_x_mm:g}，插头 {u.plug_width_mm:g} × {u.plug_thickness_mm:g}，向前伸出 {u.elbow_reach_mm:g}，总路径 {u.plug_and_bend_length_mm:g}。带线实插，核对向背面转折方向和下穿包络。
+{motor}
 - [ ] **运动**。MGN12H 孔距 {c.linear_rail_mgn12h.hole_pitch_x_mm:g} × {c.linear_rail_mgn12h.hole_pitch_y_mm:g}，核对滑块与导轨装好后的总高、偏心和有效行程。端座包络 {bridge.width_mm:g} × {bridge.depth_mm:g} × {bridge.height_mm:g}，内移 {bridge.inboard_mm:g}。核对端座承台、转向轮高度、GT2 压条孔距和皮带路径。电机孔距 {c.stepper_nema17.mounting_pitch_mm:g}，止口 Ø{c.stepper_nema17.pilot_boss_diameter_mm:g}，复核轴径、轴长、带轮、惰轮孔和隔套。
 - [ ] **带轮叠高**。同步轮 Ø{drive.outer_diameter_mm:g} × {drive.total_height_mm:g}，内孔 {drive.bore_diameter_mm:g}，带中心距轮底 {drive.belt_centre_from_base_mm:g}。惰轮 Ø{idler.outer_flange_diameter_mm:g} × {idler.total_height_mm:g}，孔径 {idler.bore_diameter_mm:g}。核对 M5 × {idler.axle_length_mm:g} 轴光杆段、锁母有效啮合、下垫 {idler.washer_thickness_mm:g}、底隔套 {stack.base:g}、层间隔套 {stack.between:g}、顶垫 {idler.top_shim_mm:g}。检查 Ø{idler.sleeve_outer_mm:g} 隔套只抵住轴承内圈，手转无卡滞，两层带中心距 {2 * cfg.frame.machine.motion.belt_half_pitch_mm:g}。
 - [ ] **执行器**。{s.body_width_mm:g} × {s.body_depth_mm:g} × {s.body_height_mm:g}，背孔横距 {s.mounting_hole_pitch_mm:g}，核对孔向、孔深、杆径、断电伸长 {s.stylus_total_extension_mm:g}、有效行程 {s.stroke_mm:g}、软头直径及受压变形。
@@ -86,16 +101,33 @@ def measuring(cfg: Specs) -> str:
 
 def bom(job: Build) -> str:
     cfg = job.cfg
+    process = cfg.processes[job.process]
+    minimum = process.min_order_price_cny
+    pricing = (
+        f"单件最低价 ¥{minimum:g}，按单件取高后四舍五入到分。"
+        if minimum
+        else "无单件最低价，按未舍入数据合计。"
+    )
+    if process.price_cny_per_g is not None:
+        pricing = (
+            f"{process.display_name} 按实体净体积 × {process.density_g_per_cm3:g} g/cm³ 折重，"
+            f"费率 ¥{process.price_cny_per_g:g}/g。{pricing}"
+            "未扣填充空隙，实际克重以含支撑的切片为准。"
+        )
+    else:
+        pricing = f"{process.display_name} 费率 ¥{process.price_cny_per_cm2}/cm²。{pricing}"
     lines = [
         "# Loom Cog · 加工与采购清单",
         "",
-        "**标称打样版，verified: false。** 卡尺复测、试片及单槽试装通过后确认批次。",
+        "**标称打样版，verified: false。** 卡尺复测、试片及单槽试装通过后确认批次。"
+        if cfg.verify_before_order
+        else "**配置项均已实测，verified: true。** 试片及单槽试装通过后确认批次。",
         "",
         "## 定制件",
         "",
         "打印上传 STEP，3MF 为同件备选。底板交付 1∶1 毫米 DXF，3 mm 哑光磨砂黑亚克力激光切割，成品筋宽 ≥6 mm。",
         "",
-        PETG if job.process == "taobao_fdm_petg" else cfg.processes[job.process].display_name,
+        PETG if process.color_hint == "matte_petg_black" else process.display_name,
         "",
         "| 品名 | 工艺 | 件数 | 单重 g | 单价 元 | 小计 元 | 上传文件 |",
         "|---|---|---:|---:|---:|---:|---|",
@@ -118,14 +150,15 @@ def bom(job: Build) -> str:
             (
                 f"**本包定制小计 {job.price:.2f} 元，净重 {job.mass:.2f} g。** "
                 f"打印 CAD 实体折重 {job.print_mass:.3f} g，含试片。板材按矩形毛坯面积计价。"
-                "PETG 以实体净体积 × 1.27 g/cm³、整单 ¥0.19/g 预算，取消单件最低价。"
-                "按未舍入数据合计，表中分项四舍五入。未扣填充空隙，实际克重以含支撑的切片为准。"
+                f"{pricing}"
             ),
             "",
         ]
     )
     if job.assembly:
-        hardware["3 mm 硬垫隔套 Ø12 / Ø5.3"] = 10
+        bore = cfg.cots.fasteners["m5"].clearance_hole_mm
+        count = len(supports(cfg)) + len(stiffener_points(cfg))
+        hardware[f"{deck_spacer_height(cfg):g} mm 硬垫隔套 Ø12 / Ø{bore:g}"] = count
         lengths = Counter(beam.length for beam in cut_list(job))
         length = sum(size * n for size, n in lengths.items()) / 1000
         lines.extend(
@@ -213,7 +246,7 @@ def bom(job: Build) -> str:
             ]
         )
         lines.extend(f"| {name} | {use} | {size} | {n} |" for (name, use, size), n in pads.items())
-    return "\n".join([*lines, "", measuring(cfg)])
+    return "\n".join([*lines, "", measuring(cfg, job.process)])
 
 
 def manufacture(folder: Path, job: Build) -> None:

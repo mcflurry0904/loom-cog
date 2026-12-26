@@ -247,7 +247,12 @@ def drivetrain(cfg: Specs, placements: Layout) -> dict[str, object]:
     c = cfg.cots
     m = cfg.frame.machine.motion
     return {
-        "verified": False,
+        "verified": (
+            c.stepper_nema17.verified
+            and c.linear_rail_mgn12h.verified
+            and c.gt2_drive_pulley.verified
+            and c.gt2_idler_pulley.verified
+        ),
         "motor": "17HS4401",
         "motors": [
             {

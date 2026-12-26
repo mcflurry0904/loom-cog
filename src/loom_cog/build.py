@@ -1,5 +1,6 @@
 """One checked build record is consumed by the two independent exporters."""
 
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -55,16 +56,36 @@ def check(cfg: Specs, process: str, part: str | None = None) -> Build:
     return Build(cfg, process, parts, placements, reports, assembly, scene)
 
 
+def _publish_full(stage: Path, output: Path, twin: bool) -> None:
+    # Swap only managed trees. Keep the previous release until all renames succeed.
+    names = ["manufacture", "orders", "review"]
+    if twin:
+        names.extend(["twin", "twin.zip"])
+    previous = stage / ".previous"
+    previous.mkdir()
+    with ExitStack() as rollback:
+        for name in names:
+            src, dest = stage / name, output / name
+            if dest.exists() or dest.is_symlink():
+                saved = dest.replace(previous / name)
+                rollback.callback(saved.replace, dest)
+            if name == "review" and not src.exists():
+                continue
+            src.replace(dest)
+            rollback.callback(dest.replace, src)
+        rollback.pop_all()
+
+
 def publish(job: Build, output: Path, twin: bool) -> None:
     from .exporters.bundles import bundles
     from .exporters.manufacture import manufacture
     from .exporters.review import review
     from .exporters.twin import export_twin
 
-    output.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
     # All writes and round trips complete in an isolated staging area. In
     # particular a failed GLB cannot publish an unchecked manufacturing set.
-    with TemporaryDirectory(dir=output, prefix=".loom-") as temp:
+    with TemporaryDirectory(dir=output.parent, prefix=".loom-") as temp:
         stage = Path(temp)
         manufacture(stage / "manufacture", job)
         if twin:
@@ -72,6 +93,11 @@ def publish(job: Build, output: Path, twin: bool) -> None:
         if job.scene:
             review(stage / "review", job)
         bundles(stage, job, twin)
+        output.mkdir(exist_ok=True)
+        if job.assembly is not None:
+            _publish_full(stage, output, twin)
+            return
+        # A single-part build must preserve the other parts in each tree.
         for src in sorted(stage.rglob("*"), key=lambda p: p.name == "manifest.json"):
             if src.is_file():
                 dest = output / src.relative_to(stage)

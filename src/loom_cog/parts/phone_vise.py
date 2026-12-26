@@ -190,7 +190,10 @@ def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
                 at(plate(v.boss_width_mm, 14, v.boss_height_mm, f.fillet_mm), x - x0, y - y0)
             )
         inserts = _anchors(cfg, process, d.bores, d.holes)
-        hardware = {"M4×12 90° 沉头螺钉 + 六角螺母（永久安装）": 2}
+        hardware = {
+            "M4×12 90° 沉头螺钉 + 六角螺母（永久安装）": 2,
+            "M4 平垫圈（Ø9 mm，垫于亚克力底面与螺母之间防压裂）": 2,
+        }
         notes = (
             "Permanent datum / 2 x M4 countersunk",
             f"Back lift {lift:g} / open centre",

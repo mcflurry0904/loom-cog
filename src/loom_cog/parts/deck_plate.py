@@ -38,7 +38,9 @@ def stiffener_points(cfg: Specs) -> list[XY]:
     return [(x, -d.stiffener_y_mm) for x in d.stiffener_x_mm]
 
 
-def vent_window(cfg: Specs, station: Slot, thickness: float) -> b.Solid:
+def vent_window(
+    cfg: Specs, station: Slot, thickness: float, process: str = DEFAULT_SHEET
+) -> b.Solid:
     """Leave continuous sheet under the two X keys and the full Y slide bank.
 
     The plain inset rectangle intersects the guide cuts on larger phones.
@@ -49,7 +51,7 @@ def vent_window(cfg: Specs, station: Slot, thickness: float) -> b.Solid:
     body = cfg.phone_for(station).body
     inset = f.vent_inset_mm
     right = body.width_mm - inset
-    p = cfg.processes[DEFAULT_SHEET]
+    p = cfg.processes[process]
     reserve = f.acrylic_web_mm + p.clearance_loose_mm
     neck = (
         v.min_width_mm + v.x_key_offset_mm - v.x_key_length_mm / 2 - p.clearance_normal_mm - reserve
@@ -114,7 +116,7 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
         usb = phone.usb_port_keepout
         elbow = cots.phone_keepouts(phone, f.pad_lift_mm)["usb_c"]
         port = slot(f.charge_width_mm, f.charge_span_mm - f.charge_width_mm, t)
-        aperture(at(vent_window(cfg, station, t), *station.xy))
+        aperture(at(vent_window(cfg, station, t, process), *station.xy))
         for i, point in enumerate(mount_points(cfg)):
             x, y = slot_xy(station, point)
             aperture(at(tool.bore("m4", t), x, y))

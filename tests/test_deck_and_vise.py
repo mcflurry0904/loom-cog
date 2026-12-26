@@ -11,10 +11,10 @@ from loom_cog.assemblies.layout import layout
 from loom_cog.assemblies.vise import installed, verify_phone
 from loom_cog.checks import aligned, clearance, inspect
 from loom_cog.exporters.single import write_dxf
-from loom_cog.parts.deck_plate import deck_plate, slot_xy
+from loom_cog.parts.deck_plate import deck_plate, slot_xy, vent_window
 from loom_cog.parts.phone_vise import BASE, JAW_X, JAW_Y, offsets, phone_vise
 from loom_cog.primitives import at, plate
-from loom_cog.specs import DEFAULT_PRINT
+from loom_cog.specs import DEFAULT_PRINT, DEFAULT_SHEET
 
 
 @pytest.fixture(scope="session")
@@ -33,6 +33,22 @@ MODELS = {
 @pytest.fixture(scope="module")
 def kit(cfg):
     return {part.part_id: part for part in phone_vise(cfg)}
+
+
+def test_base_washers(kit):
+    hardware = kit[BASE].hardware
+    assert hardware["M4 平垫圈（Ø9 mm，垫于亚克力底面与螺母之间防压裂）"] == 2
+    assert hardware["M4×12 90° 沉头螺钉 + 六角螺母（永久安装）"] == 2
+
+
+def test_vent_respects_sheet_clearance(cfg, deck):
+    sheet = cfg.processes[DEFAULT_SHEET]
+    wider = sheet.model_copy(update={"clearance_loose_mm": sheet.clearance_loose_mm + 0.2})
+    profile = cfg.model_copy(update={"processes": {**cfg.processes, "wider": wider}})
+    station = cfg.frame.phone_slots.layout[0]
+    t = sheet.sheet_thickness_mm
+    assert vent_window(profile, station, t, "wider").volume < vent_window(cfg, station, t).volume
+    assert deck_plate(profile, "wider").solid.volume > deck.solid.volume
 
 
 @pytest.mark.parametrize("process", [DEFAULT_PRINT, "taobao_sla_tough_8200"])

@@ -2,6 +2,7 @@ import json
 import shutil
 from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 from zipfile import ZipFile
 
 import build123d as b
@@ -14,10 +15,11 @@ from typer.testing import CliRunner
 
 from loom_cog.assemblies import AssemblyReport, pairs, verify_machine
 from loom_cog.assemblies.layout import layout
-from loom_cog.build import check, publish
+from loom_cog.build import _publish_full, check, publish
 from loom_cog.checks import Rejected
 from loom_cog.cli import app
 from loom_cog.exporters import twin
+from loom_cog.exporters.manufacture import bom
 from loom_cog.exporters.single import write_dxf
 from loom_cog.parts import catalogue
 from loom_cog.primitives import at, plate
@@ -33,8 +35,103 @@ def read(path):
 def compiled(tmp_path_factory, cfg):
     job = check(cfg, DEFAULT_PRINT)
     root = tmp_path_factory.mktemp("order")
+    for name in (
+        "manufacture/obsolete_part/old.step",
+        "manufacture/deck_plate/old.3mf",
+        "orders/old.zip",
+        "review/old.png",
+        "twin/obsolete.glb",
+        "unrelated.txt",
+    ):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"previous")
     publish(job, root, True)
     return job, root
+
+
+def test_full_publish_removes_stale_entries(compiled):
+    _, root = compiled
+    assert not (root / "manufacture/obsolete_part").exists()
+    assert not (root / "manufacture/deck_plate/old.3mf").exists()
+    assert not (root / "orders/old.zip").exists()
+    assert not (root / "review/old.png").exists()
+    assert not (root / "twin/obsolete.glb").exists()
+    assert (root / "unrelated.txt").read_bytes() == b"previous"
+
+
+def test_full_publish_zip_failure_preserves_output(compiled, tmp_path, monkeypatch):
+    job, _ = compiled
+    # Keep the real exporters and ZIP verification, with just one part to write.
+    key = "y_rail_harness_clip"
+    job = replace(job, parts={key: job.parts[key]}, reports={key: job.reports[key]}, scene={})
+    root = tmp_path / "release"
+    for name in ("manufacture/obsolete_part", "orders", "review", "twin"):
+        folder = root / name
+        folder.mkdir(parents=True)
+        (folder / "old").write_bytes(b"previous")
+    (root / "twin.zip").write_bytes(b"archive")
+
+    def snapshot():
+        return {
+            p.relative_to(root): p.read_bytes() if p.is_file() else None for p in root.rglob("*")
+        }
+
+    original = snapshot()
+    with monkeypatch.context() as patch:
+        patch.setattr(ZipFile, "testzip", lambda self: "bad.step")
+        with pytest.raises(Rejected, match="incomplete package"):
+            publish(job, root, True)
+    assert snapshot() == original
+    publish(job, root, False)
+    assert not (root / "manufacture/obsolete_part").exists()
+    assert not (root / "review/old").exists()
+    assert (root / "twin/old").read_bytes() == b"previous"
+    assert (root / "twin.zip").read_bytes() == b"archive"
+
+
+def test_full_publish_rollback(tmp_path, monkeypatch):
+    stage, root = tmp_path / "stage", tmp_path / "release"
+    for name in ("manufacture", "orders", "review"):
+        (stage / name).mkdir(parents=True)
+        (root / name).mkdir(parents=True)
+        (root / name / "old").write_bytes(b"previous")
+    rename = Path.replace
+
+    def locked(src, dest):
+        if src == stage / "orders":
+            raise PermissionError("locked")
+        return rename(src, dest)
+
+    monkeypatch.setattr(Path, "replace", locked)
+    with pytest.raises(PermissionError, match="locked"):
+        _publish_full(stage, root, False)
+    for name in ("manufacture", "orders", "review"):
+        assert (root / name / "old").read_bytes() == b"previous"
+
+
+def test_sla_bom_and_verification(cfg, tmp_path, monkeypatch):
+    job = check(cfg, "taobao_sla_tough_8200", "tolerance_coupon")
+    publish(job, tmp_path, False)
+    text = (tmp_path / "manufacture/MASTER_BOM.md").read_text(encoding="utf8")
+    for token in ("标称打样版", "verified: false", "SLA", "1.18 g/cm³", "¥0.55/g", "单件最低价 ¥6"):
+        assert token in text
+    assert all(token not in text for token in ("PETG", "1.27 g/cm³", "¥0.19/g"))
+    monkeypatch.setattr(type(cfg), "verify_before_order", property(lambda self: {}))
+    assert "已实测，verified: true" in bom(job)
+
+
+def test_drivetrain_verification(cfg):
+    fields = ("stepper_nema17", "linear_rail_mgn12h", "gt2_drive_pulley", "gt2_idler_pulley")
+    measured = {
+        k: getattr(cfg.cots, k).model_copy(update={"verified": True, "source": "test"})
+        for k in fields
+    }
+    placements = layout(cfg)
+    for missing in (*fields, None):
+        values = {k: v for k, v in measured.items() if k != missing}
+        profile = cfg.model_copy(update={"cots": cfg.cots.model_copy(update=values)})
+        assert twin.drivetrain(profile, placements)["verified"] is (missing is None)
 
 
 def test_machine_report(compiled):
@@ -358,6 +455,7 @@ def test_separate_measurement_profile(tmp_path):
     assert "key width 5.72" in doc["notes"][-1]
     result = run.invoke(app, ["build", "--part", "phone_vise_jaw_x", "--export-twin", *publish_to])
     assert result.exit_code == 0, result.output
+    assert read(out / "manufacture" / "tolerance_coupon" / "manifest.json") == doc
     spec = read(out / "twin" / "manifest.json")["anchor_bindings"]["slot"]
     assert spec["stations"][0]["body_size_mm"] == [68, 138, 9.5]
     assert spec["clamp_kinematics"]["phone_vise_jaw_x"]["coefficients"][0][0] == 1
@@ -448,6 +546,12 @@ def test_v1_order(compiled):
     assert set(job.parts).isdisjoint({"fan_mount", "control_box_bracket"})
     assert sum(p["quantity"] for p in order["parts"] if p["process"] == "taobao_fdm_petg") == 39
     bom = (root / "manufacture" / "MASTER_BOM.md").read_text(encoding="utf8")
+    guide = (root / "manufacture" / "ASSEMBLY_GUIDE.md").read_text(encoding="utf8")
+    assert "3 mm 硬垫隔套 Ø12 / Ø5.3 | 10 |" in bom
+    assert "M4 平垫圈（Ø9 mm，垫于亚克力底面与螺母之间防压裂） | 16 |" in bom
+    checklist = bom.split("## 下单前卡尺复核清单")[1]
+    for doc in (checklist, guide):
+        assert "锁紧亚克力时务必垫平垫，切勿过度拧紧导致裂纹" in doc
     assert not any(word in bom for word in ("12025", "电控箱", "滚花", "USB Hub", "PA12", "FR4"))
     with ZipFile(root / "orders" / "01_print.zip") as pkg:
         note = pkg.read("ORDER.txt").decode("utf-8-sig")
@@ -462,6 +566,19 @@ def test_v1_order(compiled):
             "金属隔离套筒",
         ):
             assert text in note and text in bom
+        for text in (
+            "17HS4401",
+            "≥ 24 mm",
+            "22 mm",
+            "轮毂朝下",
+            "带面中心与顶丝咬合",
+            "TMC2208/2209",
+            "≤ 0.8 A RMS",
+            "待机降流",
+            "55°C",
+            "热蠕变",
+        ):
+            assert text in note and text in checklist and text in guide
     rack = job.parts["open_electronics_mount"]
     assert sum(h.axis == "Z" and h.diameter_mm == 5 for h in rack.holes) == 4
     assert len(job.parts["y_rail_harness_clip"].holes) == 2
