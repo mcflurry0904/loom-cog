@@ -80,6 +80,8 @@ class Features(Spec):
     clamp_floor_mm: Length = Field(ge=2.5)
     lug_mm: Length = Field(ge=3)
     faceplate_mm: Length
+    carriage_rib_height_mm: Length
+    camera_root_gt2_clearance_mm: Length = Field(ge=3)
     heavy_plate_mm: Length
     tie_width_mm: Length
     tie_length_mm: Length
@@ -95,6 +97,7 @@ class Features(Spec):
     rack_width_mm: Length
     rack_depth_mm: Length
     rack_web_mm: Length
+    rack_terminal_gap_mm: Length = Field(ge=20)
     rack_ear_mm: Length
     loom_clamp_length_mm: Length
     countersink_angle_deg: float = Field(gt=0, lt=180)
@@ -123,6 +126,7 @@ class Vise(Spec):
     stop_width_mm: Length
     stop_offset_mm: Length
     boss_width_mm: Length
+    boss_offset_mm: Length
     boss_height_mm: Length
     lock_floor_mm: Length
     x_lock_offset_mm: Length
@@ -131,6 +135,7 @@ class Vise(Spec):
     key_width_mm: Length
     x_key_length_mm: Length
     x_key_offset_mm: Length
+    x_key_positions_mm: list[Length] = Field(min_length=2, max_length=2)
     y_key_length_mm: Length
     y_key_pitch_mm: Length
     y_sole_width_mm: Length
@@ -144,6 +149,10 @@ class Vise(Spec):
     @property
     def bottom(self) -> float:
         return -self.max_height_mm / 2
+
+    @property
+    def min_stylus_compliance_mm(self) -> float:
+        return self.max_thickness_mm - self.min_thickness_mm + 1.0
 
     def check_size(self, phone: PhoneSpec) -> None:
         b = phone.body
@@ -227,6 +236,7 @@ class Idler(Component):
     total_height_mm: Length
     bore_diameter_mm: Length
     axle_length_mm: Length
+    tension_screw_length_mm: Length
     sleeve_outer_mm: Length
     washer_outer_mm: Length
     washer_thickness_mm: Length
@@ -250,6 +260,15 @@ class Solenoid(Component):
     stroke_mm: Length
     stylus_tip_diameter_mm: Length
     stylus_total_extension_mm: Length
+    stylus_compliance_mm: Length
+
+
+class HeadHardware(Component):
+    washer_outer_mm: Length = Field(ge=7)
+    washer_thickness_mm: Length
+    root_bolt_length_mm: Length
+    socket_outer_mm: Length
+    driver_outer_mm: Length
 
 
 class Camera(Component):
@@ -265,6 +284,7 @@ class Hand(Camera):
     pcb_height_mm: Length
     pcb_thickness_mm: Length
     spacer_outer_mm: Length
+    standoff_mm: Length = Field(ge=4)
 
 
 class Sentry(Camera):
@@ -290,6 +310,16 @@ class Harness(Component):
     strip_mm: Length
     charge_diameter_mm: Length
     lead_diameter_mm: Length
+
+    @property
+    def bend_strain(self) -> float:
+        return self.strip_mm / (2 * self.fold_radius_mm)
+
+    @model_validator(mode="after")
+    def check_strip(self) -> Self:
+        if self.bend_strain > 0.006:
+            raise ValueError("spring strip bending strain exceeds 0.6%")
+        return self
 
 
 Dimensions = Annotated[list[Length], Field(min_length=3, max_length=3)]
@@ -320,6 +350,9 @@ class ViseHardware(Component):
     knob_depth_mm: Length
     thread_pitch_mm: Length
     lock_length_mm: Length
+    washer_outer_mm: Length
+    washer_thickness_mm: Length
+    thread_loss_mm: Length
     neck_width_mm: Length
     neck_height_mm: Length
     foot_width_mm: Length
@@ -341,6 +374,7 @@ class Cots(Spec):
     gt2_drive_pulley: DrivePulley
     gt2_clamp: BeltClamp
     solenoid_actuator: Solenoid
+    head_hardware: HeadHardware
     hand_camera_uvc: Hand
     sentry_camera_4k: Sentry
     harness: Harness
@@ -567,19 +601,29 @@ class Specs(Spec):
         return self.phones[slot.phone_spec or self.frame.phone_slots.default_phone_spec]
 
     @property
+    def archived_phones(self) -> list[str]:
+        slots = self.frame.phone_slots
+        used = {station.phone_spec or slots.default_phone_spec for station in slots.layout}
+        return sorted(self.phones.keys() - used)
+
+    @property
     def verify_before_order(self) -> dict[str, Provenance]:
         items: dict[str, Provenance] = dict(self.processes)
         for key, item in self.cots:
             if isinstance(item, Component):
                 items[key] = item
         items.update(self.cots.fasteners.items())
-        items.update(self.phones)
+        archived = self.archived_phones
+        items.update((k, phone) for k, phone in self.phones.items() if k not in archived)
         return {k: v for k, v in items.items() if not v.verified or v.verify_before_order}
 
     @model_validator(mode="after")
     def relationships(self) -> Self:
         f = self.frame
         m = f.machine
+        s = self.cots.solenoid_actuator
+        if s.stylus_compliance_mm < self.vise.min_stylus_compliance_mm:
+            raise ValueError("insufficient stylus compliance for mixed phone thicknesses")
         z, r, a = m.levels_z_mm, m.rails_mm, m.work_area_mm
         if f.phone_slots.default_phone_spec not in self.phones or len(
             {p.model_id for p in self.phones.values()}

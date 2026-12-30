@@ -6,7 +6,7 @@ import build123d as b
 
 from loom_cog import cots
 from loom_cog.model import Hole, PartArtifact, Wall
-from loom_cog.primitives import XY, Tools, at, plate, prism, slot
+from loom_cog.primitives import XY, Tools, at, plate, slot
 from loom_cog.specs import DEFAULT_SHEET, Slot, Specs
 
 from .phone_vise import guide_points, lock_point, mount_points, offsets
@@ -38,42 +38,27 @@ def stiffener_points(cfg: Specs) -> list[XY]:
     return [(x, -d.stiffener_y_mm) for x in d.stiffener_x_mm]
 
 
+def vent_dimensions(cfg: Specs, process: str = DEFAULT_SHEET) -> XY:
+    """A single symmetric inset about the smallest body in the fixed datum."""
+    v, f = cfg.vise, cfg.features
+    p = cfg.processes[process]
+    reserve = f.acrylic_web_mm + p.clearance_loose_mm
+    inset = max(
+        f.vent_inset_mm,
+        max(v.ear_mm, v.top_ear_mm) + p.clearance_loose_mm,
+        v.x_key_length_mm / 2 - v.x_key_offset_mm + p.clearance_normal_mm + reserve,
+    )
+    return v.min_width_mm - 2 * inset, v.min_height_mm - 2 * inset
+
+
 def vent_window(
     cfg: Specs, station: Slot, thickness: float, process: str = DEFAULT_SHEET
 ) -> b.Solid:
-    """Leave continuous sheet under the two X keys and the full Y slide bank.
-
-    The plain inset rectangle intersects the guide cuts on larger phones.
-    Radius both ends of the diagonal transitions into the retained lands.
-    Dimensions below are relative to the fixed left/bottom corner.
-    """
-    v, f = cfg.vise, cfg.features
-    body = cfg.phone_for(station).body
-    inset = f.vent_inset_mm
-    right = body.width_mm - inset
-    p = cfg.processes[process]
-    reserve = f.acrylic_web_mm + p.clearance_loose_mm
-    neck = (
-        v.min_width_mm + v.x_key_offset_mm - v.x_key_length_mm / 2 - p.clearance_normal_mm - reserve
-    )
-    nut = cfg.cots.vise_hardware.neck_width_mm / 2 + p.clearance_normal_mm + f.fillet_mm
-    top = min(body.height_mm - inset, v.min_height_mm + v.y_lock_mm - nut - reserve)
-    lower, upper = (y for _, y in guide_points(cfg, True))
-    land = v.key_width_mm / 2 + p.clearance_normal_mm + reserve + f.vent_radius_mm / 2
-    run = max(2 * f.vent_radius_mm, right - neck)
-    points = [(inset, inset), (min(neck, right), inset)]
-    if right > neck:
-        points.extend(
-            [
-                (neck, lower + land),
-                (right, lower + land + run),
-                (right, upper - land - run),
-                (neck, upper - land),
-            ]
-        )
-    points.extend([(min(neck, right), top), (inset, top)])
-    blank = prism(points, thickness)
-    return at(blank.fillet(f.vent_radius_mm, blank.edges().filter_by(b.Axis.Z)), v.left, v.bottom)
+    """Local to the station. Never size a permanent cut from its current phone."""
+    v = cfg.vise
+    vent = plate(*vent_dimensions(cfg, process), thickness, cfg.features.vent_radius_mm)
+    local = at(vent, v.left + v.min_width_mm / 2, v.bottom + v.min_height_mm / 2)
+    return local.rotate(b.Axis.Z, -station.yaw_deg) if station.yaw_deg else local
 
 
 def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
@@ -109,7 +94,7 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
     def track(x: float, y: float, length: float, width: float, label: str, right: bool) -> None:
         w, h = (length, width) if right else (width, length)
         aperture(at(plate(w, h, t, f.fillet_mm), x, y))
-        holes.append(Hole(label, (x, y, -t / 2), "Z", bolt.nominal_diameter_mm, t))
+        holes.append(Hole(label, (x, y, -t / 2), "Z", bolt.nominal_diameter_mm, t, width, True))
 
     for station in cfg.frame.phone_slots.layout:
         phone = cfg.phone_for(station)
@@ -122,7 +107,12 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
             aperture(at(tool.bore("m4", t), x, y))
             holes.append(
                 Hole(
-                    f"{station.slot_id} base {i}", (x, y, -t / 2), "Z", bolt.nominal_diameter_mm, t
+                    f"{station.slot_id} base {i}",
+                    (x, y, -t / 2),
+                    "Z",
+                    bolt.nominal_diameter_mm,
+                    t,
+                    tool.diameter("m4"),
                 )
             )
         for right in (True, False):
@@ -171,14 +161,32 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
     for x, y in stiffener_points(cfg):
         aperture(at(tool.bore("m5", t), x, y))
         holes.append(
-            Hole("stiffener M5", (x, y, -t / 2), "Z", c.fasteners["m5"].nominal_diameter_mm, t)
+            Hole(
+                "stiffener M5",
+                (x, y, -t / 2),
+                "Z",
+                c.fasteners["m5"].nominal_diameter_mm,
+                t,
+                tool.diameter("m5"),
+            )
         )
     for x, y in supports(cfg):
         aperture(at(tool.adjust("m5", t, 90, f.edge_slot_travel_mm), x, y))
-        holes.append(Hole("2020 M5", (x, y, -t / 2), "Z", c.fasteners["m5"].nominal_diameter_mm, t))
+        holes.append(
+            Hole(
+                "2020 M5",
+                (x, y, -t / 2),
+                "Z",
+                c.fasteners["m5"].nominal_diameter_mm,
+                t,
+                tool.diameter("m5", slotted=True),
+                True,
+            )
+        )
 
     face = b.Face(outer, loops)
     solid = b.Solid.extrude(face, (0, 0, -t))
+    vent_w, vent_h = vent_dimensions(cfg, process)
     return PartArtifact(
         "deck_plate",
         "八槽磨砂通风定位底板",
@@ -188,10 +196,18 @@ def deck_plate(cfg: Specs, process: str = DEFAULT_SHEET) -> PartArtifact:
         (Wall("margin", (cx, cy + l / 2 - p.structural_wall_mm, -t / 2), "Z"),),
         tuple(holes),
         (
-            f"8 relieved windows R{f.vent_radius_mm:g} / 8 drops 14 x 6",
+            (
+                f"8 windows {vent_w:g} x {vent_h:g} R{f.vent_radius_mm:g} / 8 drops "
+                f"{f.charge_span_mm:g} x {f.charge_width_mm:g}"
+            ),
             "16 fixed M4 / 16 locks + 32 keys / 8 USB / 6+4 M5",
             f"Sheet {t:g}   /   cut DXF at 1:1",
         ),
         {"M5x12 + 平垫 + 2020 M5 T 母": len(supports(cfg)) + len(stiffener_points(cfg))},
         keepouts,
+        min_ligament_mm=f.acrylic_web_mm,
+        # Per station: base pair, two groups of (lock + two keys), vent, USB.
+        expected_inner_wires=10 * len(cfg.frame.phone_slots.layout)
+        + len(supports(cfg))
+        + len(stiffener_points(cfg)),
     )

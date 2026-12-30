@@ -92,11 +92,28 @@ def cross_beam(cfg: Specs, offset: float) -> Beam:
     )
 
 
+def corner_joints() -> list[tuple[str, str, str, int, int]]:
+    """Inside corner envelopes. Signs point from the two rails into free space."""
+    return [
+        (f"angle_{side}_{i}_{j}", f"{side}_{i}", f"{end}_{j}", 1 - 2 * i, 1 - 2 * j)
+        for side, end in (("lower", "bottom"), ("ledge", "cross"))
+        for i in (0, 1)
+        for j in (0, 1)
+    ]
+
+
 def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
     m = cfg.frame.machine
     c = cfg.cots
     z = m.levels_z_mm
     solids = {beam.name: beam.shape(cfg) for beam in beams(cfg)}
+    # Reserve one full profile-width cube for each metal angle and its fasteners.
+    side = c.extrusion_2020.width_mm
+    block = plate(side, side, side)
+    for label, side_rail, end, sx, sy in corner_joints():
+        x = solids[side_rail].bounding_box().center().X + sx * side
+        box = solids[end].bounding_box()
+        solids[label] = at(block, x, box.center().Y + sy * side, box.min.Z)
     foot = c.frame_foot
     pad = plate(foot.width_mm, foot.width_mm, foot.installed_height_mm)
     for ix, x in enumerate((m.rails_mm.left, m.rails_mm.right)):
@@ -106,6 +123,19 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
     h = c.extrusion_2020.width_mm / 2
     top = z.mid_rail_center_z + h - z.deck_top_z
     depth = -top - cfg.frame.deck_plate.thickness_mm
+    # A square strip of firm self-adhesive rubber sits on the innermost
+    # flange of each cross rail. Keep it within the actual deck overlap.
+    cx, cy = m.work_area_mm.center
+    half_sheet = cfg.frame.deck_plate.depth_y_mm / 2
+    length = solids["stiffener"].bounding_box().size.X
+    flange = h - c.extrusion_2020.slot_width_mm / 2
+    for i, sign in enumerate((-1, 1)):
+        rail_y = solids[f"cross_{i}"].bounding_box().center().Y
+        overlap = min(flange, half_sheet - abs(rail_y - cy) + h)
+        if depth > overlap:
+            raise ValueError("deck support strip exceeds cross rail overlap")
+        y = rail_y - sign * (h - overlap / 2)
+        solids[f"cross_pad_{i}"] = at(plate(length, depth, depth), cx, y, top)
     spacer = cut(cylinder(12, depth), cylinder(c.fasteners["m5"].clearance_hole_mm, depth))
     for i, (x, y) in enumerate(supports(cfg) + stiffener_points(cfg)):
         solids[f"spacer_{i}"] = at(spacer, x, y, top)
@@ -119,9 +149,10 @@ def static_stock(cfg: Specs, layout: Layout) -> dict[str, b.Solid]:
         cylinder(fastener.head_diameter_mm, fastener.head_height_mm),
         at(cylinder(fastener.nominal_diameter_mm, 12), z=-12),
     )
-    for i, (x, y) in enumerate(stiffener_points(cfg)):
-        solids[f"stiffener_bolt_{i}"] = at(screw, x, y, washer_t)
-        solids[f"stiffener_washer_{i}"] = at(washer, x, y)
+    for label, points in (("stiffener", stiffener_points(cfg)), ("edge", supports(cfg))):
+        for i, (x, y) in enumerate(points):
+            solids[f"{label}_bolt_{i}"] = at(screw, x, y, washer_t)
+            solids[f"{label}_washer_{i}"] = at(washer, x, y)
     for i, mount in enumerate(layout["nema17_corner_mount"]):
         solids[f"motor_{i}"] = mount.apply(at(cots.nema17(c), m.motion.motor_spindle_x_mm))
         solids[f"drive_{i}"] = mount.apply(at(cots.drive_pulley(cfg), m.motion.motor_spindle_x_mm))

@@ -13,7 +13,7 @@ from loom_cog.checks import Probes, Rejected, aligned, clearance, estimate, insp
 from loom_cog.cli import app
 from loom_cog.model import Hole, Wall
 from loom_cog.parts.fit_test_coupon import fit_test_coupon
-from loom_cog.primitives import at, cut, cylinder, plate
+from loom_cog.primitives import at, cut, cylinder, plate, slot
 from loom_cog.specs import DEFAULT_PRINT, DEFAULT_SHEET
 
 
@@ -32,16 +32,29 @@ def test_physical_negative_controls(cfg):
         aligned([(0, 0, 0)], [(0, 0, 0.051)], "pitch")
     probe = Probes(cut(base, at(cylinder(4.2, 4), x=0.06)))
     with pytest.raises(Rejected, match="misalignment"):
-        probe.hole(Hole("bad pitch", (0, 0, 2), "Z", 4, 4))
+        probe.hole(Hole("bad pitch", (0, 0, 2), "Z", 4, 4, 4.2))
     blind = Probes(cut(base, cylinder(4.2, 3)))
     with pytest.raises(Rejected, match="collision"):
-        blind.hole(Hole("blind", (0, 0, 2), "Z", 4, 4))
+        blind.hole(Hole("blind", (0, 0, 2), "Z", 4, 4, 4.2))
     with pytest.raises(Rejected, match="wall"):
         Probes(plate(10, 10, 2.3)).wall(Wall("thin", (0, 0, 1), "Z"), cfg.processes[DEFAULT_PRINT])
     with pytest.raises(Rejected, match="outside"):
         probe.wall(Wall("missing", (0, 0, 1), "Z"), cfg.processes[DEFAULT_PRINT])
     with pytest.raises(Rejected, match="unbounded"):
         probe.sides((0, 0, 9), "X")
+
+
+@pytest.mark.parametrize("slotted", [False, True])
+def test_both_limits_of_clearance_fit(slotted):
+    hole = Hole("M4", (0, 0, 2), "Z", 4, 4, 4.3, slotted)
+    for width in (4.25, 4.3, 4.39, 4.41, 7.0):
+        tool = slot(width, 5, 4) if slotted else cylinder(width, 4)
+        probe = Probes(cut(plate(20, 20, 4), tool))
+        if 4.3 <= width <= 4.4:
+            assert probe.hole(hole) < 1e-6
+        else:
+            with pytest.raises(Rejected, match="bore|gauge"):
+                probe.hole(hole)
 
 
 def test_estimate(cfg):

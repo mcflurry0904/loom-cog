@@ -4,6 +4,7 @@ Render the same located solids as the reference STEP. A small orthographic
 depth buffer keeps thin, crossing rails correctly occluded without OpenGL.
 """
 
+from copy import deepcopy
 from pathlib import Path
 
 import build123d as b
@@ -50,8 +51,12 @@ def _color(key: str, job: Build) -> RGB:
 
 def _raster(triangles: Array, colors: Array, eye: Point, size: int) -> Array:
     front = np.array(eye, dtype=float)
-    front /= np.linalg.norm(front)
-    right = np.cross([0, 0, 1], front)
+    length = np.linalg.norm(front)
+    if not np.isfinite(length) or not length:
+        raise Rejected("invalid view direction")
+    front /= length
+    up = [0, 1, 0] if abs(front[2]) > 0.999 else [0, 0, 1]
+    right = np.cross(up, front)
     right /= np.linalg.norm(right)
     top = np.cross(front, right)
     points = triangles @ np.stack((right, top, front), axis=1)
@@ -101,7 +106,8 @@ def review(folder: Path, job: Build) -> None:
     solids = []
     triangles = {}
     palette = {}
-    for key, solid in job.scene.items():
+    for key, original in job.scene.items():
+        solid = deepcopy(original)
         color = _color(key, job)
         solid.label = key
         solid.color = b.Color(color[0] / 255, color[1] / 255, color[2] / 255)

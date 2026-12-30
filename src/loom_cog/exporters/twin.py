@@ -195,6 +195,8 @@ def wiring(cfg: Specs, process: str, placements: Layout) -> dict[str, object]:
         "umbilical_flat": {
             **_route(feed),
             "strip_mm": cfg.cots.harness.strip_mm,
+            "strip_point_ranges": feed.strip_spans,
+            "strip_bend_strain": cfg.cots.harness.bend_strain,
             "motion_formula": "points_mm[i] + [kx*(X-Xref), 0, ky*(Y-Yref)]",
             "motion_xy_coefficients": feed.motion,
             "folds": [
@@ -331,6 +333,7 @@ def export_twin(
                 "sentry_frame_mm": [centre.X, light.min.Z, -centre.Y],
                 "hand_carriage_mm": y_up(head.light),
                 "hand_cam_mount_face_carriage_mm": y_up(mount_face),
+                "hand_cam_standoff_mm": cfg.cots.hand_camera_uvc.standoff_mm,
             },
             "parts": assets,
             "drivetrain": drivetrain(cfg, placements),

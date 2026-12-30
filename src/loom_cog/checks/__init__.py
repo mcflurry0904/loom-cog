@@ -15,6 +15,7 @@ from loom_cog.specs import ProcessSpec, Specs
 
 MAX_INTERSECTION = 1e-6
 MAX_ERROR = 0.05
+MAX_BORE_ERROR = 0.1
 DIRECTIONS: dict[Axis, Point] = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}
 
 
@@ -92,14 +93,23 @@ class Probes:
 
     def hole(self, hole: Hole) -> float:
         # Opposite wall intercepts measure the real centre even for obround slots.
+        if not isfinite(hole.target_mm) or not hole.target_mm > hole.diameter_mm > 0:
+            raise Rejected(f"{hole.name}: invalid clearance gauge")
         actual = list(hole.point)
+        widths = []
         for i, axis in enumerate(DIRECTIONS):
             if axis != hole.axis:
                 lo, hi = self.sides(hole.point, axis)
+                widths.append(hi - lo)
                 actual[i] += (lo + hi) / 2
         point = (actual[0], actual[1], actual[2])
         error = aligned([point], [hole.point], hole.name)
-        pin = at(cylinder(hole.diameter_mm, hole.length_mm), z=-hole.length_mm / 2)
+        measured = [min(widths)] if hole.slotted else widths
+        for width in measured:
+            if not isfinite(width) or abs(width - hole.target_mm) > MAX_BORE_ERROR + 1e-7:
+                raise Rejected(f"{hole.name}: bore {width:g} mm, expected {hole.target_mm:g} mm")
+        # Through the entire grip, including steps or partial-depth obstructions.
+        pin = at(cylinder(hole.target_mm, hole.length_mm), z=-hole.length_mm / 2)
         if hole.axis == "X":
             pin = pin.rotate(b.Axis.Y, 90)
         elif hole.axis == "Y":
@@ -165,11 +175,11 @@ def minimum_ligament(face: b.Face, limit: float) -> float:
         ):
             continue
         gap = a.distance_to(other)
-        if not isfinite(gap) or gap < max(6.0, limit) - 1e-7:
-            raise Rejected(f"acrylic ligament {gap:g} mm at {box} / {peer}")
+        if not isfinite(gap) or gap < limit - 1e-7:
+            raise Rejected(f"sheet ligament {gap:g} mm at {box} / {peer}")
         best = min(best, gap)
     if not isfinite(best):
-        raise Rejected("missing deck apertures")
+        raise Rejected("missing sheet apertures")
     return best
 
 
@@ -185,11 +195,13 @@ def inspect(part: PartArtifact, cfg: Specs) -> Inspection:
         raise Rejected(f"{part.part_id}: missing or ambiguous inspection probes")
     probes = Probes(solid)
     walls = {w.name: probes.wall(w, p) for w in part.walls}
-    if part.part_id == "deck_plate":
+    if part.min_ligament_mm is not None or part.expected_inner_wires is not None:
         top = solid.faces().sort_by(b.Axis.Z)[-1]
-        if len(top.inner_wires()) != 90:
-            raise Rejected("missing deck apertures")
-        walls["minimum ligament"] = minimum_ligament(top, cfg.features.acrylic_web_mm)
+        count = part.expected_inner_wires
+        if count is not None and len(top.inner_wires()) != count:
+            raise Rejected(f"{part.part_id}: expected {count} inner wires")
+        if part.min_ligament_mm is not None:
+            walls["minimum ligament"] = minimum_ligament(top, part.min_ligament_mm)
     error = max(probes.hole(h) for h in part.holes)
     intersections = {}
     for name, zone in part.keepouts.items():

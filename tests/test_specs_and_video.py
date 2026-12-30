@@ -23,10 +23,15 @@ def test_matrix_and_provenance():
         "sentry_camera_4k",
         "electronics",
         "harness",
-        "phones/matrix_67.yaml",
+        "phones/iphone_16_pro.yaml",
     } <= cfg.verify_before_order.keys()
+    assert cfg.archived_phones == ["phones/matrix_67.yaml", "phones/phone_standard_67.yaml"]
+    assert cfg.verify_before_order.keys().isdisjoint(cfg.archived_phones)
     result = CliRunner().invoke(app, ["validate-specs"])
-    assert result.exit_code == 0 and "phones/matrix_67.yaml" in result.output
+    assert (
+        result.exit_code == 0
+        and "phones/matrix_67.yaml" in result.output.split("未引用归档模板")[1]
+    )
 
 
 @pytest.mark.parametrize(
@@ -42,6 +47,8 @@ def test_matrix_and_provenance():
         ("cots.yaml", "nominal_diameter_mm: 4.0", "nominal_diameter_mm: 3.0"),
         ("cots.yaml", "  thickness_mm: 1.0", "  thickness_mm: 0.1"),
         ("cots.yaml", "sleeve_outer_mm: 7.0", "sleeve_outer_mm: 4.5"),
+        ("cots.yaml", "strip_mm: 0.15", "strip_mm: 0.5"),
+        ("processes.yaml", "rack_terminal_gap_mm: 20.0", "rack_terminal_gap_mm: 19.9"),
         ("cots.yaml", "installed_height_mm: 16.0", "installed_height_mm: 6.0"),
         ("machine_frame.yaml", "phone_08", "phone_07"),
         ("machine_frame.yaml", "520.0", "522.0"),

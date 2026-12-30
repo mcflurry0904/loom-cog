@@ -24,8 +24,10 @@ class Hole:
     name: str
     point: Point  # Expected axis crossing a plane through the bore
     axis: Axis
-    diameter_mm: float  # Nominal gauge pin
+    diameter_mm: float  # Nominal shank (before process and fit allowances)
     length_mm: float  # Full grip length, centred on point
+    target_mm: float  # Finished bore diameter or short width of an obround
+    slotted: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,3 +45,5 @@ class PartArtifact:
     # Local, purchased inserts, e.g. pads in a pocket. Never fuse these
     # into the shop STEP or count them as additional printed parts.
     inserts: dict[str, b.Solid] = field(default_factory=dict)
+    min_ligament_mm: float | None = None
+    expected_inner_wires: int | None = None

@@ -18,7 +18,7 @@ from loom_cog.assemblies.layout import layout
 from loom_cog.build import _publish_full, check, publish
 from loom_cog.checks import Rejected
 from loom_cog.cli import app
-from loom_cog.exporters import twin
+from loom_cog.exporters import review, twin
 from loom_cog.exporters.manufacture import bom
 from loom_cog.exporters.single import write_dxf
 from loom_cog.parts import catalogue
@@ -46,7 +46,9 @@ def compiled(tmp_path_factory, cfg):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"previous")
+    original = {k: (s.label, s.color, s.parent) for k, s in job.scene.items()}
     publish(job, root, True)
+    assert original == {k: (s.label, s.color, s.parent) for k, s in job.scene.items()}
     return job, root
 
 
@@ -58,6 +60,29 @@ def test_full_publish_removes_stale_entries(compiled):
     assert not (root / "review/old.png").exists()
     assert not (root / "twin/obsolete.glb").exists()
     assert (root / "unrelated.txt").read_bytes() == b"previous"
+
+
+def test_selection_cannot_overwrite_release(compiled):
+    _, root = compiled
+
+    def snapshot():
+        return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    original = snapshot()
+    for key, flags in (("tolerance_coupon", []), ("y_rail_harness_clip", ["--export-twin"])):
+        run = CliRunner().invoke(app, ["build", "--part", key, "--output", str(root), *flags])
+        assert run.exit_code == 1 and "拒绝覆盖" in run.output
+        assert snapshot() == original
+
+
+def test_review_poles():
+    tri = np.array([[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]])
+    with np.errstate(all="raise"):
+        for side in (1, -1):
+            view = review._raster(tri[:, ::side], np.zeros((1, 3)), (0, 0, side), 32)
+            assert np.isfinite(view).all() and view.min() == 0
+        with pytest.raises(Rejected, match="direction"):
+            review._raster(tri, np.zeros((1, 3)), (0, 0, 0), 32)
 
 
 def test_full_publish_zip_failure_preserves_output(compiled, tmp_path, monkeypatch):
@@ -171,7 +196,7 @@ def test_machine_report(compiled):
     assert gates["travel_mm"]["Y guide 0 end margin"] == pytest.approx(18.3)
     margins = [v for k, v in gates["travel_mm"].items() if k.endswith("release margin")]
     assert len(margins) == 8 and min(margins) >= 5.0
-    assert min(margins) == pytest.approx(7.5)
+    assert min(margins) == pytest.approx(5.5)
     guards = [v for k, v in gates["booleans_mm3"].items() if k.startswith("5 mm margin ")]
     screens = [
         v for k, v in gates["booleans_mm3"].items() if k.endswith("screen outside work area")
@@ -180,7 +205,15 @@ def test_machine_report(compiled):
     assert len(screens) == 32 and max(screens) == 0.0
     assert all(m.offset == (0, 0, 0) for m in job.placements["phone_vise_base"])
     assert gates["travel_mm"]["MGN12H sweep to mast"] == pytest.approx(44)
-    assert gates["seats_mm"]["hand PCB on tray"] == 0
+    for i in range(4):
+        assert gates["seats_mm"][f"hand spacer {i} on PCB"] == 0
+        assert gates["seats_mm"][f"hand spacer {i} on tray"] == 0
+    for i in range(2):
+        assert gates["travel_mm"][f"camera root {i} to GT2"] >= 3
+        assert gates["booleans_mm3"][f"actuator access {i} / window"] == 0
+        assert gates["booleans_mm3"][f"root {i} driver / hand"] == 0
+        assert gates["booleans_mm3"][f"root {i} socket / umbilical_anchor"] == 0
+    assert gates["travel_mm"]["minimum stylus compliance"] == pytest.approx(4.1)
     assert next(beam["length"] for beam in report["beams"] if beam["name"] == "stiffener") == 420
     for i in (0, 1):
         assert gates["travel_mm"][f"plate to bridge {i}"] > 4
@@ -197,12 +230,24 @@ def test_review_and_seating(compiled):
     job, root = compiled
     scene = job.scene
     assert sum(k.startswith("phone_vise_") and k.endswith("_knob") for k in scene) == 16
-    assert sum("_pad_" in k for k in scene) == 104
+    assert sum("_pad_" in k and k.startswith("phone_vise_") for k in scene) == 104
+    assert sum(k.startswith("cross_pad_") for k in scene) == 2
+    assert sum(k.startswith("angle_") for k in scene) == 8
+    assert sum(k.startswith("phone_vise_") and k.endswith("_washer") for k in scene) == 32
+    assert sum("_tension_screw_" in k for k in scene) == 4
+    assert job.assembly.travel_mm["PSU to switch"] == 21
     assert not any(k.startswith(("fan_", "controller", "control_box")) for k in scene)
-    assert sum(k.startswith("hand_cam_bracket_spacer") for k in scene) == 0
-    assert scene["hand"].bounding_box().max.Z == pytest.approx(
-        scene["hand_cam_bracket"].bounding_box().min.Z
-    )
+    spacers = [obj for k, obj in scene.items() if k.startswith("hand_cam_bracket_spacer")]
+    assert len(spacers) == 4
+    cam = job.cfg.cots.hand_camera_uvc
+    for spacer in spacers:
+        assert tuple(spacer.bounding_box().size) == pytest.approx(
+            (cam.spacer_outer_mm, cam.spacer_outer_mm, cam.standoff_mm)
+        )
+        assert spacer.bounding_box().min.Z == pytest.approx(scene["hand"].bounding_box().max.Z)
+        assert spacer.distance_to(scene["hand_cam_bracket"]) == pytest.approx(0)
+    assert scene["hand"].distance_to(scene["hand_cam_bracket"]) == pytest.approx(cam.standoff_mm)
+    assert scene["hand"].bounding_box().min.Z == pytest.approx(78)
     assert scene["stroke"].bounding_box().min.Z == pytest.approx(21.9)
     assert scene["MGN12H"].bounding_box().center().X == pytest.approx(200)
     with Image.open(root / "review" / "assembly.png") as image:
@@ -483,9 +528,15 @@ def test_v2_consumer(compiled):
     assert sum("head_center_mm" in c for c in rules["hardware_local"]) == 2
     optics = doc["optics"]
     face = np.array(optics["hand_cam_mount_face_carriage_mm"])
-    np.testing.assert_allclose(face - optics["hand_carriage_mm"], [0, 23.6, 0])
-    assert face[1] == pytest.approx(-44.4)
-    assert face[1] == pytest.approx(job.parts["hand_cam_bracket"].solid.bounding_box().min.Z)
+    cam = job.cfg.cots.hand_camera_uvc
+    assert optics["hand_cam_standoff_mm"] == cam.standoff_mm == 4
+    np.testing.assert_allclose(
+        face - optics["hand_carriage_mm"],
+        [0, cam.lens_protrusion_mm + cam.pcb_thickness_mm + cam.standoff_mm, 0],
+    )
+    assert face[1] == pytest.approx(-40.4)
+    for spacer in job.parts["hand_cam_bracket"].inserts.values():
+        assert face[1] == pytest.approx(spacer.bounding_box().max.Z)
 
 
 def test_wiring_and_stock(compiled):
@@ -518,6 +569,18 @@ def test_wiring_and_stock(compiled):
         for name in ("open_electronics_mount_1", "grbl", "spark", "psu", "gateway", "buck"):
             assert job.assembly.booleans_mm3[route["id"] + " against " + name] == 0
     feed = wire["umbilical_flat"]
+    assert feed["strip_mm"] == 0.15
+    assert feed["strip_bend_strain"] == pytest.approx(0.00375)
+    assert feed["strip_point_ranges"] == [[0, 3], [7, 10]]
+    for plane in ("lower", "upper"):
+        for run in ("X", "left Y", "right Y"):
+            for i in range(len(feed["points_mm"]) - 1):
+                assert (
+                    job.assembly.booleans_mm3[
+                        f"continuous umbilical_flat_{i:02d} / {plane} {run} belt"
+                    ]
+                    == 0
+                )
     k = np.array(feed["motion_xy_coefficients"])
     for x, y in ((0, 0), (400, 400), (0, 400), (133, 254), (400, 0)):
         path = flat(cfg, job.process, x, y)

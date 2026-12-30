@@ -1,40 +1,52 @@
-# PLAN.md - 分阶段执行路线（M0 -> M6）
+# V1 执行路线 M0 → M6
 
-## M0：环境基线、配置契约与视频抽帧器
-1. 初始化独立 Python 3.11+ `.venv`，安装 `pyproject.toml` 及开发依赖，验证 `build123d`、`trimesh`、`ezdxf`、`matplotlib`、`ruff`、`mypy`、`pytest` 全部可用。
-2. 实现 `src/loom_cog/specs.py`（Pydantic v2 严格加载 `specs/*.yaml`）与 `src/loom_cog/video_ref.py`（`loom-cog inspect-video`：检测 `references/virtual-loom-3d-demo.mp4` 并抽帧至 `workspace/video_frames/`，若无视频则给出清晰提示并正常退出）。
-3. 只读核对同级 `../virtual-loom-3d`（若存在）的尺寸和坐标系，确保 `specs/machine_frame.yaml` 无偏差。
-4. 编写配置加载单测并通过 `ruff` / `mypy` / `pytest`。
+各里程碑按 `AGENT.md` 执行静态、类型和单测门禁，更新进度、机械取舍记录并提交。只在本仓库内写入。规格与试片结果优先于参考视频比例。
 
-## M1：机械特征原语库与 COTS 禁区包络体
-1. 实现 `src/loom_cog/primitives/`：2020 防转凸台、M3/M4/M5 过孔与沉头孔、六角螺母埋槽、腰型调节槽、加强筋、减重孔、1mm 硅胶垫贴槽。
-2. 实现 `src/loom_cog/cots/`：2020 型材、手机机身及五大禁区包络体（屏幕触控区、侧键区、背部镜头凸起、USB-C 插头与弯折空间、底部散热区）、推拉电磁铁与行程扫掠区、1080P/4K 相机本体与 FOV 视锥、120mm 散热风扇、MGN12H 滑块、NEMA 17 电机、电控箱。
-3. 编写 `tests/test_primitives_and_cots.py` 验证全部原语与包络体为有效实体且尺寸准确。
+## M0　环境、配置与参考影像
 
-## M2：物理校验引擎、工程图渲染器与公差试片（P0）
-1. 实现 `src/loom_cog/checks/`：水密合法性检查、B-Rep 布尔求交零干涉检查、孔位对齐检查、淘宝 DFM 与克重/成本估算引擎。
-2. 实现 `src/loom_cog/exporters/drawing.py`：离线生成白底工程风四视图（前/顶/侧/等轴测 + 外包络尺寸与关键参数标注）`inspection.png`。
-3. 实现 `src/loom_cog/parts/fit_test_coupon.py` 与 `loom-cog coupon` 命令，完成首个端到端编译闭环（STEP + 3MF + inspection.png + manifest.json）并补齐单测。
+1. 用 Python 3.11+ 创建独立 `.venv`，按 `pyproject.toml` 安装开发依赖，核验 CAD、图纸、网格和测试工具。
+2. 用 Pydantic v2 严格加载 `specs/`。通过 `loom-cog validate-specs` 区分在用待测项与未引用模板。无实测记录的标称输入须保持 `verified: false`。
+3. `loom-cog inspect-video` 可选抽帧，缺片则继续离线工作。只读核对上游坐标定义，按固定底座契约锁定本仓库的八个槽心。
 
-## M3：工作台承载与手机夹具子系统（P1 + P2）
-1. 实现 `parts/phone_clamp.py`：模块化两件套手机夹具（固定 L 型基准角块 + 腰型孔滑移锁紧压块 + 硅胶防滑垫凹槽），支持按 `specs/phones/*.yaml` 参数化适配任意手机尺寸。
-2. 实现 `parts/deck_plate.py`：3D 实体建模 + 精确 2D 投影 `.dxf` 激光切割底板（8 槽位散热孔阵列、标准化 M4 夹具腰型孔阵列、USB-C 下穿槽、2020 型材固定孔）。
-3. 实现 `parts/fan_mount.py`：120mm 散热风扇 2020 型材减震挂架。
-4. 编写 `tests/test_deck_and_clamp.py`，严格校验手机夹具与屏幕、侧键、镜头凸起、USB-C 线缆、底部风道的布尔交集体积严格为 `0`。
+## M1　机械原语与标准件包络
 
-## M4：Z 轴执行头、哨兵悬臂与骨架电控套件（P3 + P4 + P5）
-1. 实现 `parts/z_head_carriage.py`：`z_carriage_plate`、`solenoid_mount`、`hand_cam_bracket`、`umbilical_anchor`，校验电磁铁与支架不侵入 `hand` 相机核心 FOV 视锥。
-2. 实现 `parts/sentry_boom_kit.py`：`mast_base_gusset`、`boom_corner_brace`、`sentry_cam_mount`，解决单杆悬臂刚度与振动痛点。
-3. 实现 `parts/gantry_and_enclosure_kit.py`：`nema17_corner_mount`、`idler_corner_mount`、`control_box_bracket`、`cable_clip_2020`。
-4. 编写 `tests/test_motion_and_vision_parts.py`，覆盖全部新零件的水密、零干涉、孔距对齐与 DFM 门禁。
+1. 在 `primitives/` 实现工艺补偿通孔、沉头孔、腰槽、防转键、螺母槽、加强筋与减重窗。孔径、壁厚和配合间隙读取工艺配置。
+2. 建立型材、角码、手机与五类禁区、执行器、两类相机及视锥、滑块、电机、带轮和五金包络。定制件与外购件分别建模。运行 `tests/test_primitives_and_cots.py`。
 
-## M5：整机装配校验与双路编译器（Manufacture + Twin）
-1. 实现 `src/loom_cog/assemblies/`：手机槽位子装配、Z 轴头部子装配、哨兵悬臂子装配与整机装配校验。
-2. 实现 `src/loom_cog/exporters/manufacture.py`：导出全套 `.step` / `.dxf` / `.3mf`、`inspection.png`、`manifest.json`、总采购下单表 `MASTER_BOM.md`（区分标准件采购与淘宝定制下单，列出卡尺复核项）与分步实体装配文档 `ASSEMBLY_GUIDE.md`。
-3. 实现 `src/loom_cog/exporters/twin.py`：严格按 `docs/TWIN_CONTRACT.md` 将 Z-up 毫米实体转换为 Three.js Y-up 坐标系 `.glb` 文件并生成 `dist/twin/manifest.json`（含 `frame` / `carriage` / `slot` 锚点与哑光材质提示）。
-4. 编写 `tests/test_exporters_and_e2e.py`，回读导出的 `.step`、`.dxf`、`.glb`、`manifest.json` 验证完整性与坐标一致性。
+## M2　物理门禁、四视图与公差试片
 
-## M6：全量复验脚本、文档收口与最终汇报
-1. 实现离线一键复验脚本 `scripts/verify_all.ps1`。
-2. 实跑全量门禁：`ruff check src tests`、`mypy src`、`pytest -v --cov=loom_cog --cov-report=term-missing`、`loom-cog validate-specs`、`loom-cog build --all --process taobao_mjf_pa12 --export-twin`。
-3. 逐项核对 `.agent/ACCEPTANCE.md`，生成 `reports/final_summary.md`（含零件克重/价格汇总、视频改造对照、卡尺复核清单），确认同级仓库零改动、无大文件污染 Git 后提交。
+1. 在 `checks/` 校验有效水密实体、布尔交集、孔轴和实测开口宽径、通规通过性、承力截面、加工尺寸、克重与估价。故障注入须能拦截过小与过大孔。
+2. 从 B-Rep 离线绘制前、顶、侧和等轴测四视图。用 `loom-cog coupon` 导出 `tolerance_coupon` 的 STEP、3MF、PNG 和清单并回读。
+
+## M3　通用底板和三件式虎钳
+
+1. 在 `parts/phone_vise.py` 实现固定基准座和 X、Y 滑块。验证沉头固定螺钉、方颈滑母、顶锁螺钉与上下平垫圈、松开一圈的啮合及限高。
+2. 在 `parts/deck_plate.py` 从同一组轮廓生成 3 mm 亚克力 STEP 和 DXF。八槽通用窗按最小机身和导键净距生成。检查中梁、侧托与前后边支承。
+3. 用 `tests/test_deck_and_vise.py` 验证八槽极限机型、闭合与全开、底托耳承压、充电下穿和最小实体筋宽。
+
+## M4　滑车、悬臂、传动和电控布线
+
+1. `parts/z_head_carriage.py` 实现纵筋背板、电磁铁微调座、带隔柱的手眼支架、随动线压口。检查镜头高度、视锥、压条与紧固工具净空、弹簧笔头顺应行程。
+2. `parts/sentry_boom_kit.py` 实现跨梁底座、双侧肘板与相机微调座。验证停车视场和承力截面。
+3. `parts/gantry_and_enclosure_kit.py` 与 `parts/wiring_kit.py` 实现单侧大筋电机座、金属顶丝张紧座、开放电控挂架与随动端扣。检查安装面、张紧行程、电源端子净距和双半圆扁线折返。
+4. 运行 `tests/test_motion_and_vision_parts.py`，检查实体、装配关系和成形方向。
+
+## M5　整机装配与双路编译
+
+1. 在 `assemblies/` 验证固定件、五金、手机、头部、悬臂、驱动与线束的贴合及零干涉。覆盖 XY 行程、两层横带和两侧纵带。区分停车光路和移动时可见性。
+2. 在 `exporters/` 输出制造资料、订单、复核用装配 STEP 与总览图、Three.js Y-up 挂载清单和 GLB。单件构建与整机发布目录隔离。
+3. 运行 `tests/test_exporters_and_e2e.py` 回读实体、板材、网格和清单，核对坐标、独立发布和预算。
+
+## M6　离线复验与交付
+
+依次执行以下命令。PowerShell 脚本内含规格验证、试片、全量双路编译和发布审计。
+
+```powershell
+ruff check src tests
+mypy src
+pytest -v --cov=loom_cog --cov-report=term-missing
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1
+python scripts/inspect_v1.py
+```
+
+按 [验收清单](ACCEPTANCE.md) 记录退出码、覆盖率、预算与实测边界至 `reports/final_summary.md`。核对发布文件、未实测清单与同级仓库只读边界，运行产物不得入 Git。

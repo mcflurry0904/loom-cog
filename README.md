@@ -60,20 +60,20 @@ loom-cog build --all --process taobao_fdm_petg --export-twin
 ```
 
 - 仅手动复核视频时需要本机 ffmpeg 和原片。抽帧索引在 `workspace/video_frames/index.json`。缺片时提示并正常退出。见[影像分析](reports/video_analysis.md)。
-- `--part` 接受单件 ID 或套件名。选件默认输出到 `dist/selected/<ID>/`。可用 `--output` 指定独立目录。单件检查只验证本件，整机发布需跑 `--all`。
+- `--part` 接受单件 ID 或套件名。选件默认输出到 `dist/selected/<ID>/`。可用 `--output` 指定独立目录。已有整机发布或其他选件清单的目录会被拒绝。同一选件可在独立目录重建。整机发布需跑 `--all`。
 - 试片单独编译到 `dist/manufacture/tolerance_coupon/`。首单用与批量相同的工艺。用实物更新 `specs/cots.yaml`、`specs/phones/`、`specs/processes.yaml` 后重新全量编译，确保询价包也已更新。外购预算假设在 `specs/purchasing.yaml`。
 
 ### 八槽混装与顶置内六角压块
 
 每槽复用 `phone_vise_base`、`phone_vise_jaw_x` 和 `phone_vise_jaw_y`。机身宽 66–80、长 135–172、厚 7.4–10.5 mm，背摄突出不超过 4 mm。尺寸符合还需核对键位、镜组、底边接口和散热区。四款样机为标称档案。旧版两份 6.7 英寸模板留作历史比对，其右键禁区与上侧压垫相交，不能直接套用。
 
-每槽两个 M4 沉头螺钉永久锁住左下 L 座。手机贴左靠底，X、Y 压块各用两个底键在哑光黑亚克力板上滑动。换机时从上方松开两颗 M4 内六角螺钉各一圈，移开并重新推紧两块，从顶部复锁。方颈 T 母在槽内防转。六个托点将背面抬高 4.5 mm，中央悬空。下料、螺钉安装顺序、线束和按厚度限程详见[装配手册](dist/manufacture/ASSEMBLY_GUIDE.md)。
+每槽两个 M4 沉头螺钉永久锁住左下 L 座，板底配 Ø9 平垫。手机贴左靠底，X、Y 压块各用两个底键在板上滑动。顶锁使用 M4×12 内六角、Ø9 平垫和防转方颈 T 母。换机时从上方各松一圈，标称有效啮合仍有 4.2 mm。六个托点将机背抬高 4.5 mm。X 导键现在距机底 32、98 mm，底板和压块须配套更新。下料、锁紧顺序和限程详见[装配手册](dist/manufacture/ASSEMBLY_GUIDE.md)。
 
 ### V1 走线和光学边界
 
-3 mm 亚克力板上的 8 个 R4 窗按各槽手机内缩 9 mm 放样，原全行程槽附近留实料。8 个 14 × 6 mm 穿线槽中心在底端靠山前方 4 mm。双层电控挂架锁在右前底框，X、Y 两个折返段随动。详见[走线数据](docs/TWIN_CONTRACT.md)。全景拍摄按机控 Y=0 停车姿态校验，行进时原始视锥内会出现横梁和扁线。
+3 mm 亚克力板上的八个 R4 通风窗均为 46.8 × 115.8 mm，按最小机身统一定位。前后横梁各贴一根 EPDM 垫条。八个 14 × 6 mm 穿线槽中心在底端靠山前方 4 mm。电控挂架锁在右前底框，电源与开关之间留 21 mm 装配净空。扁线的 X、Y 折返段各用一片 0.15 mm 锰钢，转向和垂直段用柔性线。手眼使用四根 4 mm 绝缘隔柱，镜头仍高出台面 78 mm。详见[挂载与走线](docs/TWIN_CONTRACT.md)。全景拍摄按机控 Y=0 停车姿态校验，行进时原始视锥内会出现横梁和扁线。
 
-安装了同级前端依赖时可选运行 `node scripts/smoke_consumer.cjs`。它只读加载现有 Three.js 模块，在内存里验证两次挂载和换机，不启动服务。旧版消费端自行绘制电控模块，只识别三个父节点。附加的单轴随动和走线数据需消费端支持。
+安装了同级前端依赖时可运行 `node scripts/smoke_consumer.cjs --assets-only` 独立回读网格和托盘安装面。去掉该选项会只读联调实际前端。当前前端按整个手眼支架的最低点定位，遇到下翻支架会拒绝加载，需按[消费端迁移核对](docs/TWIN_CONTRACT.md#消费端迁移核对)适配。
 
 ### 试片与实测数据
 
@@ -88,7 +88,7 @@ loom-cog check --specs workspace\sample-01 --all
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1 -SpecRoot workspace\sample-01 -OutputRoot workspace\sample-01-out
 ```
 
-`build` 也接受 `--specs` 和 `--output`。脚本从仓库根解析相对路径，先按仓库基准运行回归测试，再用指定批次校验、编译并审核实际产物。每个批次单独设输出目录，避免新价格和旧询价单混用。从 `a50fcaa` 迁移时，请先在本仓库内归档原 `dist`，或用 `-OutputRoot` 指定新目录。发布器保留旧文件，审计会拒绝含退役零件的批次。若更换手机，将机型 YAML 放进该批次的 `phones/`，在 `machine_frame.yaml` 的每行槽位上设置 `phone_spec`。未填写时使用 `default_phone_spec`。每台手机的禁区由自身档案给出，选定新机型后请跑整机检查。
+`build` 也接受 `--specs` 和 `--output`。脚本从仓库根解析相对路径，先按仓库基准运行回归测试，再用指定批次校验、编译并审核实际产物。每个批次单独设输出目录。全量发布校验后整体替换本次生成的受管目录，未请求导出孪生时保留既有孪生包。若更换手机，将机型 YAML 放进该批次的 `phones/`，在 `machine_frame.yaml` 的每行槽位上设置 `phone_spec`。未填写时使用 `default_phone_spec`。每台手机的禁区由自身档案给出，选定新机型后请跑整机检查。
 
 ### 全量输出与下单顺序
 

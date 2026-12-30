@@ -1,91 +1,79 @@
-# Loom Cog V1 定型与布线验收
+# Loom Cog V1 装配与发布复核
 
-2026-12-24 · 基于 `a50fcaa` · Windows x64 · Python 3.12 · 单位为 mm、g、人民币元
+2026-12-30 · 基于 `8527372` · Windows x64 · Python 3.12 · 尺寸单位 mm
 
-**机械装配与发布门禁通过，移动全程哨兵无遮挡未达成。** 原始视锥覆盖台心的随动机构。Y=0 停车拍摄时，扁线和右端扣与视锥的交集为零。夹具全行程与筋宽约束也使部分窗缘需要额外留料。以下均为标称几何数据，未实测或询价。全部四款手机与外购件保持 `verified: false`。
+全部配置仍为 **`verified: false`**。以下为标称 B-Rep 计算和离线文件复核，尚未完成样机加载、限力、温升、电气安全或疲劳试验。运动时横梁和扁线可能遮挡哨兵视野，取全景时先停回机控 Y=0。
 
-[总采购表](../dist/manufacture/MASTER_BOM.md) · [装配与放样](../dist/manufacture/ASSEMBLY_GUIDE.md) · [实测记录](measurement_record.md) · [装配图](../dist/review/assembly.png) · [参考 STEP](../dist/review/assembly_reference.step) · [装配数据](../dist/manufacture/assembly.json)
+[采购表](../dist/manufacture/MASTER_BOM.md) · [装配手册](../dist/manufacture/ASSEMBLY_GUIDE.md) · [实测记录](measurement_record.md) · [装配图](../dist/review/assembly.png) · [参考 STEP](../dist/review/assembly_reference.step) · [装配数据](../dist/manufacture/assembly.json)
 
 [选打试片](../dist/orders/00_coupon.zip) · [整单打印](../dist/orders/01_print.zip) · [底板询价](../dist/orders/02_sheet.zip) · [底板 DXF](../dist/manufacture/deck_plate/deck_plate.dxf) · [孪生压缩包](../dist/twin.zip) · [v2 清单](../dist/twin/manifest.json)
 
-## 预算
+## 机械定型与换件
 
-| 项目 | 上轮 | V1 | 节省 | 降幅 |
-|---|---:|---:|---:|---:|
-| 定制件（含试片） | 861.42 | 199.19 | 662.23 | 76.88% |
-| 纯硬件外购 | 1,803.55 | 929.43 | 874.12 | 48.47% |
-| 纯硬件整机 | 2,664.97 | 1,128.62 | 1,536.35 | 57.65% |
-| 含网关完整配置 | 2,664.97 | 1,253.62 | 1,411.35 | 52.96% |
+| 对象 | 本批标称值 | 安装复核 |
+|---|---|---|
+| 底板 | 460 × 460 × 3 哑光磨砂黑亚克力，八窗均为 46.8 × 115.8、R4。按最小兼容机身 66 × 135 四边内缩 9.6，最小实体筋 6.35 | 保留八处 14 × 6 下穿槽。中梁机控 Y=204，侧梁与中梁共十套 M5。前后边搭接各 4，沿搭接区贴 420 × 3 × 3 硬质 EPDM 垫条，加载后测挠度 |
+| 虎钳 | 基准沉头孔轴线不动，固定座凸耳宽 14、高 4.2。硅胶压缩 0.2 后机背与凸耳仍间隔 0.1。X 导键距底 32 和 98。全开最小邻距 5.50 | 底板和 X 压块成组更换。全开与闭合均核对所有槽位六托耳的完整承压面积 |
+| 紧固件 | 底座和压块各 16 片 Ø9 × 0.8 平垫。顶锁 M4×12 松一圈后螺钉最高 9.4，夹具最高 9.5，计入 1.0 不完全牙后有效啮合 4.2 | 试装检验沉头贴合、板底防裂、方颈攻通和松夹保持力 |
+| 执行头 | 纵向双翻边 4 × 8 × 111.4。根部孔 X=±13、Z=−52，共用 M3×18 和 Ø7 平垫，至下压条 21.5。取消顶部闲孔 | 前 Ø6 批头、后 Ø10 套筒。电磁铁背窗 22 × 20，扫掠 ±2.5。弹簧笔头有效顺应行程至少 4.1，标称 5，逐台试触 |
+| 手眼 | 4 根 M3 绝缘隔柱 Ø5 × 4，托盘底面高 105.6，镜头前端高 78 | 先共锁支架和压口，再装 PCB。核对背面器件和 PH2.0 接口。安装面从托盘朝下平面取得，不能取整个包围盒最低点 |
+| 传动 | 两款角座的局部 −Y 单侧 6 厚大筋贴床，根部 R7.6，法兰三段 45° 斜顶窗。每座惰轮用两枚 M3×25 平端顶丝和埋入六角母对顶 M5 轴头，调节 ±4 | 松开让位侧，另一侧顶推，回抵后锁轴。复核带面和热态蠕变 |
+| 电控 | 主托面 178 × 120 × 6，筋宽 12。挂架 4 圈壁、40% 填充，电源至开关水平净距 21.0，离桌 10.0 | 装配保留 8 处 2020 金属角码包络。实物另核接线、工具、端子护罩、接地与绝缘 |
+| 走线 | 双半圆 R20，独立 0.15 厚锰钢片只嵌入水平折返区，名义应变 0.375%。扁线参考长 1249.26 | 垂直、转向和锁线鼻段仅用柔性线。前排充电线入板点内移，避让右前角码。另留端接及弯曲余量 |
 
-上轮未单列网关，末行按原总价比较。新增内置 Linux 网关和 TF 卡为 125 元。外购含 8.752 m 2020 型材、角码、端座、五金、左电机 0.5 m 延长线和独立配电器材。按用户给定的标称价和 [分项假设](../specs/purchasing.yaml) 估算。手机、运输、工时和返工另计。
+## 预算与制造明细
 
-15 种打印件共 39 件，含一块试片。CAD 净体积按 PETG 密度 1.27 g/cm³ 折算 **836.797 g**。按整单 ¥0.19/g 计 158.99 元，另加 3 mm 哑光磨砂黑亚克力激光切割 40.20 元。未扣除填充空隙，也未计支撑和耗损，实际耗材以切片为准。合计按未舍入数据计算。单槽三件几何维持原设计，换材后实心折重 17.844 g。整单已含 tolerance_coupon，使用独立试片包时须去重。
+| 项目 | 标称金额（元） |
+|---|---:|
+| 整批黑色 PETG 打印，含试片 | 183.12 |
+| 亚克力激光切割 | 40.20 |
+| 定制件小计 | 223.32 |
+| 外购硬件与型材 | 933.43 |
+| 整机，不含网关 | 1156.75 |
+| 整机，含网关 | 1281.75 |
 
-| 定制件 | 件数 | 单重 | 合重 | 分项金额 |
+共 15 种打印件、39 件，含一件试片。打印 CAD 实体折重 **963.774 g**，按 1.27 g/cm³、¥0.19/g 估算。各分项显示到分，合计使用未舍入金额。实际耗材取决于切片、填充与支撑。外购采用[标称预算](../specs/purchasing.yaml)，两条 EPDM 垫条各按 ¥2 估算，其他新增五金沿用套包预算。未询价，手机、运费、工时及返工另计。
+
+| 定制件 | 件数 | 单重 g | 合重 g | 金额 元 |
 |---|---:|---:|---:|---:|
 | [tolerance_coupon](../dist/manufacture/tolerance_coupon/manifest.json) | 1 | 11.661 | 11.66 | 2.22 |
-| [phone_vise_base](../dist/manufacture/phone_vise_base/manifest.json) | 8 | 6.332 | 50.65 | 9.62 |
-| [phone_vise_jaw_x](../dist/manufacture/phone_vise_jaw_x/manifest.json) | 8 | 7.149 | 57.19 | 10.87 |
-| [phone_vise_jaw_y](../dist/manufacture/phone_vise_jaw_y/manifest.json) | 8 | 4.364 | 34.91 | 6.63 |
-| [deck_plate](../dist/manufacture/deck_plate/manifest.json) | 1 | 537.000 | 537.00 | 40.20 |
-| [z_carriage_plate](../dist/manufacture/z_carriage_plate/manifest.json) | 1 | 32.476 | 32.48 | 6.17 |
+| [phone_vise_base](../dist/manufacture/phone_vise_base/manifest.json) | 8 | 6.849 | 54.79 | 10.41 |
+| [phone_vise_jaw_x](../dist/manufacture/phone_vise_jaw_x/manifest.json) | 8 | 7.006 | 56.05 | 10.65 |
+| [phone_vise_jaw_y](../dist/manufacture/phone_vise_jaw_y/manifest.json) | 8 | 3.921 | 31.37 | 5.96 |
+| [deck_plate](../dist/manufacture/deck_plate/manifest.json) | 1 | 562.604 | 562.60 | 40.20 |
+| [z_carriage_plate](../dist/manufacture/z_carriage_plate/manifest.json) | 1 | 50.082 | 50.08 | 9.52 |
 | [solenoid_mount](../dist/manufacture/solenoid_mount/manifest.json) | 1 | 7.483 | 7.48 | 1.42 |
-| [hand_cam_bracket](../dist/manufacture/hand_cam_bracket/manifest.json) | 1 | 23.485 | 23.48 | 4.46 |
-| [umbilical_anchor](../dist/manufacture/umbilical_anchor/manifest.json) | 1 | 7.651 | 7.65 | 1.45 |
+| [hand_cam_bracket](../dist/manufacture/hand_cam_bracket/manifest.json) | 1 | 25.629 | 25.63 | 4.87 |
+| [umbilical_anchor](../dist/manufacture/umbilical_anchor/manifest.json) | 1 | 10.407 | 10.41 | 1.98 |
 | [mast_base_gusset](../dist/manufacture/mast_base_gusset/manifest.json) | 1 | 76.094 | 76.09 | 14.46 |
 | [boom_corner_brace](../dist/manufacture/boom_corner_brace/manifest.json) | 2 | 40.436 | 80.87 | 15.37 |
 | [sentry_cam_mount](../dist/manufacture/sentry_cam_mount/manifest.json) | 1 | 27.849 | 27.85 | 5.29 |
-| [nema17_corner_mount](../dist/manufacture/nema17_corner_mount/manifest.json) | 2 | 87.965 | 175.93 | 33.43 |
-| [idler_corner_mount](../dist/manufacture/idler_corner_mount/manifest.json) | 2 | 85.477 | 170.95 | 32.48 |
-| [open_electronics_mount](../dist/manufacture/open_electronics_mount/manifest.json) | 1 | 66.294 | 66.29 | 12.60 |
+| [nema17_corner_mount](../dist/manufacture/nema17_corner_mount/manifest.json) | 2 | 98.645 | 197.29 | 37.49 |
+| [idler_corner_mount](../dist/manufacture/idler_corner_mount/manifest.json) | 2 | 108.973 | 217.95 | 41.41 |
+| [open_electronics_mount](../dist/manufacture/open_electronics_mount/manifest.json) | 1 | 102.963 | 102.96 | 19.56 |
 | [y_rail_harness_clip](../dist/manufacture/y_rail_harness_clip/manifest.json) | 1 | 13.294 | 13.29 | 2.53 |
 
-所有打印件用同批黑色 PETG，严禁 PLA。0.2 层高，承力件至少 4 圈、1.6 壁、40% 填充。夹具和开放挂架 3 圈、20%。前惰轮用 M5 钢轴和金属套筒承剪。详细要求已写入采购表与打印包 ORDER.txt。
+## 发布契约和物理门禁
 
-## 机械基准与底板
+- 固定底座契约 `2.0.0`，三个父节点及机控槽心 X=44/148/252/356、Y=88/312 保持不变。15 个 GLB，机架 11、滑车 4、槽位 24，总计 39 个实例。加载端成组更新模型和清单。
+- 手眼局部挂面 [0,−40.4,45.203864]，新增 `optics.hand_cam_standoff_mm`。挂架 frame 原点 [331,−110,365]。两段弹片用 `strip_point_ranges` 和 `strip_bend_strain` 标明范围和应变。压块及底座平垫列入 `hardware_local`。详见[消费契约](../docs/TWIN_CONTRACT.md)。
+- 参考装配 427 个实体，100,319 对候选检查，2,142 项装配求交，最大 0.0 mm³。其中 12 段扁线分别复核上下层横带、左右各两层纵带，共 72 项。583 项贴合最大间隙 5.68e-14，20 项对齐最大误差 0。
+- 通规按目标孔径穿过受检厚度，圆孔两轴及腰槽短轴偏差上限 0.1。截面探针检查指定薄弱位置。装配碰撞阈值为 1e−6 mm³。工艺与几何检查均不能取代试片和实机验证。
+- 单件、套件发布拒绝覆盖整机目录，回归测试逐文件比较拒绝前后的内容。四个在用手机档案与两个未引用模板分列。
 
-- 对照上轮的制造清单，11 种保留件体积与孔位、底板原有 74 个孔槽中心、8 个槽心、固定基准运动学、相机坐标一致。槽心为 X=44、148、252、356 与 Y=88、312，底端机控 Y=174、398。左下 L 座永久固定，顶置锁紧件改为普通 M4 内六角配防转方颈 T 母。六支点升高 4.5，夹具最高 9.5，最薄玻璃上表面余量 2.4。
-- 保留 420 中梁和 Y=204、X=73/179/285/391 的四个 M5 通孔。后柱到梁、滑车最小距离为 16、44。三根国产普通级 MGN12H 实体按 500 建模，修正原模型 X=480、Y=530 的长度差异。X 梁仍为 480，导轨两端各伸出 10。导轨最短余量 X=27.3、Y=18.3。背板和两层带孔位不动。手眼托架底面与 PCB 背面零间隙，局部挂点 [0, −44.4, 45.203864]。
-- 取消 6 台风扇、12 个支座和 4 根专用横档。单块 460 × 460 亚克力板上有 8 个 R4 通风窗和 8 个 14 × 6 长圆穿线槽。线槽中心在底边前方 4，即机控 Y=178、402。矮头按宽 14、厚 5、伸出 5.5、线径 3 建模，只有线身穿板。四款轮换八槽共 32 个弯头检验通过。
-- **开窗取舍**。按机身内缩 9 放样，X 两个导键附近和 Y 轨组一端保留连续圆角护筋。以 168 长机身为例，即使均匀内缩 10，窗后缘仍到距底 158，Y 锁槽从 141.65 起，二者重叠。实际窗后缘最远 135.30，无法保持四边统一内缩 8–10。四款窗外接宽 × 长按下表机型顺序为 53.5 × 126.3、58.5 × 126.3、53.2 × 126.3、50 × 120。
-- 边缘六个 M5 腰孔保持中心，调节行程由 5 改成 2。DXF 共 91 个闭环，STEP 对所有 4,095 对内外轮廓直接求距，最小实体筋宽 **6.35**，位于窗缘与导向槽之间。仍须按成品补偿激光切缝并检查裂纹。
+## 验收记录
 
-## 手机和装配检查
+| 顺序 | 命令 | 退出码 | 结果 |
+|---|---|---:|---|
+| 1 | `ruff check src tests` | 0 | 通过 |
+| 2 | `mypy src` | 0 | 严格检查 31 个源文件 |
+| 3 | `pytest -v --cov=loom_cog --cov-report=term-missing` | 0 | 108 项通过，3,297 / 3,358 行，98.18% |
+| 4 | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1` | 0 | 再次通过 108 项测试、规格、试片、整机双路发布和文件审计 |
+| 5 | `python scripts/inspect_v1.py` | 0 | 4,095 对轮廓最小间距 6.35，32 项充电下穿和 90 项随动线束检查通过 |
 
-四档均比较夹紧与松开两姿态。表内交集取最大值，单位 mm³。
+核心行覆盖率分别为 specs 99.80%、primitives 100%、cots 100%、checks 95.42%、exporters 98.91%，均超过 85% 门槛。见[覆盖率原始数据](../workspace/coverage.json)、[发布审计](../workspace/release-audit.json)和[独立复核输出](../workspace/review-inspect.log)。
 
-| 档案 | 槽号 | 机身尺寸 | 屏幕 | 侧键 | 后摄 | USB-C | 散热 | 机身交集 | 触屏行程 |
-|---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| [iphone_16_pro](../specs/phones/iphone_16_pro.yaml) | 01、07 | 71.5 × 149.6 × 8.25 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 9.15 |
-| [android_budget_67](../specs/phones/android_budget_67.yaml) | 02、08 | 76.5 × 168 × 8.9 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 8.50 |
-| [android_flagship_63](../specs/phones/android_flagship_63.yaml) | 03、05 | 71.2 × 152.3 × 8.1 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 9.30 |
-| [legacy_compact_16_9](../specs/phones/legacy_compact_16_9.yaml) | 04、06 | 68 × 138 × 9.5 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 7.90 |
-
-宽、长、厚上下界共 8 种组合均检查夹紧与松开。对导轨平移取端点包络，覆盖 X、Y 任意独立开度及五金。共 28 对槽位做实体求交和 5 mm 扩张检查。**最小间隔 7.50**，在 X 全开与相邻 L 座之间由两件实体直接复测。4 款手机轮换至 8 槽的 32 项有效屏越界体积均为零，工作区为 [0,400] × [0,400]。按各档案边距另算得有效屏幕在机控 X 5.38–389.90、Y 9.20–396.62 内。
-
-整机参考 STEP 共 351 个实体。68,455 对候选检查，1,592 项装配求交最大 **0.0 mm³**。502 项贴合最大间隙 5.68e-14，19 项对齐最大误差 0。刚体与禁区检查包括开口、设备、台面、夹具、工作区域、两层带下方走廊和停车时的哨兵视锥。运动时的可见性另列。
-
-## 开放电控与线束
-
-- 取消侧箱与两片侧挂板。右前下框两根型材各锁两个挂耳。托面 160 × 120，含挂耳、锁线鼻的打印外形 228 × 154 × 6，最低面离桌 10。LRS-100-12 和开关在下层，四根 39 隔柱支承绝缘板，降压、GRBL、loom-spark、网关在上层。选 150-12 须先核实尺寸。供电按八路 MOSFET 和手机电池温度 BLE 上报规划，未修改固件或网关。
-- 滑车压口复用手眼支架根部两孔，通道 12.5 × 4.5。线束标称 12 × 4，含 0.5 锰钢片。右端扣利用右端座朝向台心的外露侧面，整体在工作区外，经上轨下方转至右外侧。右前锁线鼻用两道扎带承受随动拉力。线长约 1259.66，两段 R20 半速折返。分段连续包络与固定实体、工作区和带面检查通过，另对 30 个姿态做 90 项压口、随动扣及工作区求交。
-- 充电参考线长 73.2–610.38，左右电机分别 1289.15 和 803.15，顶部相机 1906.5。左电机原配 1 m 不足，预算含延长线。参考路径止于挂架或锁线鼻，需另留端接和弯曲余量。
-- **视野限制**。Y=0 的 X=0、100、200、300、400 五个位置，扁线与原始哨兵视锥交集均为零。移动到 (200,200) 时，原始光锥与扁线包络相交 36,443.73 mm³。该值表示光学可见性，不能转换为屏幕遮挡面积。建议全景取图停车。未在其他仓库实现停车联锁。
-- 挂架端子防护、绝缘与接地、供电容量和温升、压口夹持、钢片许用弯曲半径和寿命、夹具保持力、板材挠度、端座接口及紧固件啮合均需实物复核。几何验收不代表通电或疲劳试验通过。
-
-## 孪生与复验
-
-保留 v2.0.0、Y-up 毫米、15 个 GLB。机架 11、滑车 4、槽位 24，共 39 个实例。移除 fan_mount 和 control_box_bracket，更新 deck_plate 与 umbilical_anchor，新增 y_rail_harness_clip 和 open_electronics_mount。最大 STEP/GLB 边界误差 1.52588e-06 mm。运动系数、槽心、光学均保持。M4 锁紧头沿用旧字段 knob，外径按 7 输出。
-
-[消费契约](../docs/TWIN_CONTRACT.md) 中 drivetrain 提供导轨、17HS4401、外向插座、2GT 带面和轮组。wiring 提供 umbilical_flat、charging_cables、motor_cables、sentry_cable。以机控 [200,200] 为参考，扁线点按逐点 X/Y 系数平移，折返点系数为 0.5。右侧扣的中立 frame 实例只需加 [0,0,Y−200]。
-
-用当前同级仓库的只读 FastAPI 路由、Three.js 加载器及装配模块各重载两次。清单、全部 GLB、相机贴合、八槽开合和头部移动通过。前端测试在内存中执行，使用本地文件模拟 fetch。当前前端自行生成控制器，只读取三类锚点，右端扣为静态中立位，尚未消费新增走线数据。没有改动任何同级仓库，也未验证浏览器文件监听自动刷新。
-
-| 门禁 | 结果 |
-|---|---|
-| `ruff check src tests` | 0 |
-| `mypy src` | 0，31 个文件 |
-| `pytest -v --cov=loom_cog --cov-report=term-missing` | 0，85 通过，2913/2959 行，98.45% |
-| `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1` | 0，复验、全量编译、15 个严格 3MF 和发布审计均通过 |
-
-核心覆盖率为 specs 99.79%、primitives 100.00%、cots 100.00%、checks 95.77%、exporters 98.81%。可选独立几何复测用 `python scripts/inspect_v1.py`，同级前端已安装依赖时可用 `node scripts/smoke_consumer.cjs` 验证装载。版本库只跟踪源码、规格和文档。旧发布已在本仓库 workspace 内归档。历史参考见[视频拆解](video_analysis.md)。
+- **发布文件回读**。16 款单件 STEP 均为单一有效实体，四视图、单件清单、批量报价和三个订单压缩包通过核对。15 款打印件通过尺寸检查和 Lib3MF 严格校验。亚克力 DXF 共 91 条闭环，净面积 157,592.282 mm²，另逐窗核对 32 段 R4 圆弧和 32 条相切直边。GLB 与 STEP 最大边界误差约 0.00000153 mm。
+- **光学边界**。`inspect_v1.py` 在 Y=0 的五个停车采样点上测得扁线与哨兵原始视锥的交集为 0。在 X=200、Y=200/244/400 处测得遮挡，故 `all_sampled_poses_clear=false`。全景采集需停车。装配图局部视图经过简化，检查全部紧固件和隔柱请使用参考 STEP。
+- **附加只读联调**。`node scripts/smoke_consumer.cjs --assets-only` 返回 0，Three.js 独立回读 15 个 GLB 及托盘安装面。完整 `node scripts/smoke_consumer.cjs` 返回 1，现有前端将下翻根部的最低点（高 88）误作安装面（高 105.6），并假定 PCB 直接贴合。接收端需将 PCB 板背定位在高 101.6，详见[迁移核对](../docs/TWIN_CONTRACT.md#消费端迁移核对)。这项跨仓联调独立于上述五项本仓验收。
+- **仓库边界**。本轮只修改 `loom-cog`。只读检查时 `virtual-loom-3d` 工作树干净，`weaver` 与 `loom-workspace` 另有工作树变更，均未操作。未将视频、制造包、孪生包或运行目录纳入提交。

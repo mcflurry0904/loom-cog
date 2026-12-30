@@ -91,7 +91,11 @@ def rack_position(cfg: Specs) -> Point:
 
 def nose(cfg: Specs) -> Point:
     _, y, z = rack_position(cfg)
-    return (cfg.frame.machine.rails_mm.right + 28, y - 40, z + cfg.features.heavy_plate_mm)
+    return (
+        cfg.frame.machine.rails_mm.right + cfg.cots.extrusion_2020.width_mm,
+        y - 40,
+        z + cfg.features.heavy_plate_mm,
+    )
 
 
 def post_points(cfg: Specs) -> list[tuple[float, float]]:
@@ -103,15 +107,24 @@ def post_points(cfg: Specs) -> list[tuple[float, float]]:
     ]
 
 
+def power_centres(cfg: Specs) -> tuple[float, float]:
+    f, e = cfg.features, cfg.cots.electronics
+    span = f.rack_width_mm - f.rack_web_mm
+    if span - e.psu_mm[0] - e.switch_mm[0] < f.rack_terminal_gap_mm:
+        raise ValueError("insufficient PSU to switch terminal access")
+    return (e.psu_mm[0] - span) / 2, (span - e.switch_mm[0]) / 2
+
+
 def devices(cfg: Specs) -> dict[str, b.Solid]:
     f, c = cfg.features, cfg.cots
     spec = c.electronics
-    t = f.lug_mm
+    t = f.heavy_plate_mm
+    psu, switch = power_centres(cfg)
     level = t + spec.standoff_mm
     pcb = f.clamp_floor_mm
     bodies = {
-        "psu": at(plate(*spec.psu_mm), -7, 0, t),
-        "switch": at(plate(*spec.switch_mm), 68, 0, t),
+        "psu": at(plate(*spec.psu_mm), psu, 0, t),
+        "switch": at(plate(*spec.switch_mm), switch, 0, t),
         "grbl": at(plate(*spec.grbl_mm), -36, 24, level + pcb),
         "gateway": at(plate(*spec.gateway_mm), 36, 24, level + pcb),
         "buck": at(plate(*spec.buck_mm), -36, -28, level + pcb),
@@ -129,7 +142,7 @@ def open_electronics_mount(cfg: Specs, process: str) -> PartArtifact:
     f = cfg.features
     d = Drill(cfg, process)
     w, l, web = f.rack_width_mm, f.rack_depth_mm, f.rack_web_mm
-    t, ear = f.lug_mm, f.rack_ear_mm
+    t, ear = f.heavy_plate_mm, f.rack_ear_mm
     support = f.heavy_plate_mm
     body = plate(w, l, t, f.fillet_mm)
     # A single lattice carries the PSU on straps and the logic deck on four spacers.
@@ -145,7 +158,8 @@ def open_electronics_mount(cfg: Specs, process: str) -> PartArtifact:
     )
     for x, y in post_points(cfg):
         d.add("standoff", (x, y, t / 2), "Z", "m3", t)
-    for x in (-45, 39):
+    psu, _ = power_centres(cfg)
+    for x in (psu - w / 4, psu + w / 4):
         for sign in (-1, 1):
             d.bores.append(
                 at(
@@ -154,6 +168,14 @@ def open_electronics_mount(cfg: Specs, process: str) -> PartArtifact:
                     sign * (l - web) / 2,
                 )
             )
+    for sign in (-1, 1):
+        d.bores.append(
+            at(
+                slot(f.tie_width_mm, f.tie_length_mm - f.tie_width_mm, t),
+                (w - web) / 2,
+                sign * (cfg.cots.electronics.switch_mm[1] + web) / 2,
+            )
+        )
     x0, y0, _ = rack_position(cfg)
     front = -cfg.frame.machine.rails_mm.front - y0
     right = cfg.frame.machine.rails_mm.right - x0
@@ -200,9 +222,9 @@ def open_electronics_mount(cfg: Specs, process: str) -> PartArtifact:
         ),
         {
             "M5x10 + 2020 M5 T 母": 4,
-            "2.5 mm 尼龙扎带": 4,
+            "2.5 mm 尼龙扎带": 5,
             "M3 绝缘隔柱 39 mm 及紧固件": 4,
-            "160×120×2.5 绝缘洞洞板（通用五金包）": 1,
+            f"{w:g}×{l:g}×{f.clamp_floor_mm:g} 绝缘洞洞板（通用五金包）": 1,
         },
         devices(cfg),
     )

@@ -98,7 +98,13 @@ def _brace(cfg: Specs, process: str) -> PartArtifact:
         d.finish(stock),
         process,
         "frame",
-        (Wall("elbow", (t / 2, 0, 0), "X"),),
+        (
+            Wall("elbow", (t / 2, 0, 0), "X"),
+            Wall("boom slot to window", (t / 2, -26, -half), "Z"),
+            Wall("mast slot to window", (t / 2, -half, -26), "Y"),
+            Wall("boom slot to rim", (t / 2, -64, half / 2), "Z"),
+            Wall("mast slot to rim", (t / 2, half / 2, -64), "Y"),
+        ),
         tuple(d.holes),
         (
             "4 x M5   /   38 pitch per leg",
@@ -136,7 +142,13 @@ def _stage(cfg: Specs, process: str) -> PartArtifact:
         d.finish(stock),
         process,
         "frame",
-        (Wall("camera land", (20, 0, t / 2), "Z"),),
+        (
+            Wall("camera land", (20, 0, t / 2), "Z"),
+            Wall("rear M5 slot to rim", (0, 37, t / 2), "Y"),
+            Wall("front M5 slot to rim", (0, -37, t / 2), "Y"),
+            Wall("M5 slot to window", (0, 20, t / 2), "Y"),
+            Wall("camera slot to rim", (24, cam.mounting_hole_pitch_mm / 2, t / 2), "X"),
+        ),
         tuple(d.holes),
         (
             f"UVC {cam.mounting_hole_pitch_mm:g} square   /   M3",

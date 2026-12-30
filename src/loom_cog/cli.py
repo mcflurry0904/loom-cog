@@ -32,6 +32,10 @@ def validate_specs(specs: Path = SPECS) -> None:
     typer.echo("下单前卡尺复核 / 试片校准")
     for key, item in cfg.verify_before_order.items():
         typer.echo(f"- {key} ({item.source})")
+    if cfg.archived_phones:
+        typer.echo("未引用归档模板（不计入当前八槽待测项）")
+        for key in cfg.archived_phones:
+            typer.echo(f"- {key}")
 
 
 @app.command()
@@ -112,8 +116,13 @@ def build(
 ) -> None:
     """Generate manufacturing assets and optionally the Three.js package."""
     from .build import publish
+    from .checks import Rejected
 
     job = _checked(part, all_parts, process, specs)
     root = output or (Path("dist/selected") / part if part else Path("dist"))
-    publish(job, root, export_twin)
+    try:
+        publish(job, root, export_twin)
+    except Rejected as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
     typer.echo(f"已生成 {root}")

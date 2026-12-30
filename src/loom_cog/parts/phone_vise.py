@@ -16,7 +16,7 @@ from loom_cog.specs import DEFAULT_PRINT, PhoneSpec, Specs
 from .fixtures import Drill
 
 BASE, JAW_X, JAW_Y = "phone_vise_base", "phone_vise_jaw_x", "phone_vise_jaw_y"
-X_KEYS = (18.0, 112.0)
+SHELF_Y = (18.0, 72.0, 112.0)
 
 
 def offsets(cfg: Specs, phone: PhoneSpec, *, opened: bool = False) -> dict[str, Point]:
@@ -33,7 +33,7 @@ def offsets(cfg: Specs, phone: PhoneSpec, *, opened: bool = False) -> dict[str, 
 
 def mount_points(cfg: Specs) -> list[XY]:
     v = cfg.vise
-    return [(v.left - v.boss_width_mm / 2, v.bottom + y) for y in (4, 96)]
+    return [(v.left - v.boss_offset_mm, v.bottom + y) for y in (4, 96)]
 
 
 def lock_point(cfg: Specs, right: bool) -> XY:
@@ -44,7 +44,7 @@ def lock_point(cfg: Specs, right: bool) -> XY:
 def guide_points(cfg: Specs, right: bool) -> list[XY]:
     v = cfg.vise
     if right:
-        return [(v.x_key_offset_mm, y) for y in X_KEYS]
+        return [(v.x_key_offset_mm, y) for y in v.x_key_positions_mm]
     return [(s * v.y_key_pitch_mm / 2, v.y_lock_mm) for s in (-1, 1)]
 
 
@@ -54,6 +54,22 @@ def _guides(cfg: Specs, right: bool) -> list[b.Solid]:
     length = v.x_key_length_mm if right else v.y_key_length_mm
     key = slot(v.key_width_mm, length - v.key_width_mm, height, 0 if right else 90)
     return [at(key, x, y, -height) for x, y in guide_points(cfg, right)]
+
+
+def _washer(cfg: Specs) -> b.Solid:
+    hw = cfg.cots.vise_hardware
+    bore = cfg.cots.fasteners["m4"].clearance_hole_mm
+    if not bore < hw.knob_diameter_mm < hw.washer_outer_mm:
+        raise ValueError("M4 washer must spread head load")
+    return cots.sleeve(hw.washer_outer_mm, bore, hw.washer_thickness_mm)
+
+
+def released_engagement(cfg: Specs) -> float:
+    """Effective tapped overlap, bounded by the actual metal even for an overlong bolt."""
+    hw = cfg.cots.vise_hardware
+    head = cfg.vise.lock_floor_mm + hw.washer_thickness_mm + hw.thread_pitch_mm
+    reach = hw.lock_length_mm - head - cfg.frame.deck_plate.thickness_mm + hw.neck_height_mm
+    return min(reach, hw.neck_height_mm + hw.foot_thickness_mm) - hw.thread_loss_mm
 
 
 def _lock(d: Drill, right: bool) -> dict[str, b.Solid]:
@@ -66,8 +82,11 @@ def _lock(d: Drill, right: bool) -> dict[str, b.Solid]:
     x, y = lock_point(cfg, right)
     d.add("top M4", (x, y, floor / 2), "Z", "m4", floor)
     shaft = hw.lock_length_mm
-    if shaft - floor - deck + hw.neck_height_mm - hw.thread_pitch_mm < diameter:
+    if released_engagement(cfg) < diameter:
         raise ValueError("M4 lock lacks one diameter of engagement after release")
+    head = floor + hw.washer_thickness_mm
+    if head + hw.knob_depth_mm + hw.thread_pitch_mm > cfg.vise.ceiling_mm:
+        raise ValueError("released M4 head exceeds vise height")
     wheel = join(
         cylinder(hw.knob_diameter_mm, hw.knob_depth_mm), at(cylinder(diameter, shaft), z=-shaft)
     )
@@ -80,7 +99,11 @@ def _lock(d: Drill, right: bool) -> dict[str, b.Solid]:
     nut = cut(nut, cylinder(diameter, flange + neck))
     if not right:
         nut = nut.rotate(b.Axis.Z, 90)
-    return {"knob": at(wheel, x, y, floor), "nut": at(nut, x, y, -deck - flange)}
+    return {
+        "knob": at(wheel, x, y, head),
+        "washer": at(_washer(cfg), x, y, floor),
+        "nut": at(nut, x, y, -deck - flange),
+    }
 
 
 def _anchors(
@@ -91,18 +114,23 @@ def _anchors(
     hw = cfg.cots.vise_hardware
     fast = cfg.cots.fasteners["m4"]
     p = cfg.processes[process]
-    bore = Tools(cfg, p).diameter("m4")
+    tool = Tools(cfg, p)
+    bore = tool.diameter("m4")
     nominal = fast.nominal_diameter_mm
     relief = p.hole_diameter_offset_mm
     head = hw.flat_head_mm
-    depth = (head + relief - bore) / 2
-    land = v.boss_height_mm - depth
-    if land < p.min_wall_mm or v.boss_height_mm >= cfg.features.pad_lift_mm:
-        raise ValueError("fixed M4 seat outside wall or button clearance")
-    pocket = join(
-        cylinder(bore, land), at(b.Solid.make_cone(bore / 2, (head + relief) / 2, depth), z=land)
-    )
+    # The widened bosses project under the handset. Even at the full allowed
+    # pad compression the back must still bear on silicone on all six toes.
+    loaded_z = cfg.features.pad_lift_mm - cfg.cots.silicone_pad.compression_allowance_mm
+    if cfg.features.countersink_angle_deg != 90 or v.boss_height_mm >= loaded_z:
+        raise ValueError("fixed M4 requires 90 degree seat below the compressed pad plane")
+    pocket = tool.recessed("m4", v.boss_height_mm, head)
     taper = (head - nominal) / 2
+    washer_z = -cfg.frame.deck_plate.thickness_mm - hw.washer_thickness_mm
+    nut_z = washer_z - fast.nut_thickness_mm
+    tip_z = v.boss_height_mm - relief / 2 - hw.mount_length_mm
+    if tip_z > nut_z:
+        raise ValueError("fixed M4 screw does not reach through nut and washer")
     screw = join(
         cylinder(nominal, hw.mount_length_mm - taper),
         at(b.Solid.make_cone(nominal / 2, head / 2, taper), z=hw.mount_length_mm - taper),
@@ -118,15 +146,20 @@ def _anchors(
     for i, (x, y) in enumerate(mount_points(cfg)):
         bores.append(at(pocket, x, y))
         holes.append(
-            Hole(f"base M4 {i}", (x, y, v.boss_height_mm / 2), "Z", nominal, v.boss_height_mm)
+            Hole(f"base M4 {i}", (x, y, v.boss_height_mm / 2), "Z", nominal, v.boss_height_mm, bore)
         )
-        result[f"mount_{i}_screw"] = at(
-            screw, x, y, v.boss_height_mm - relief / 2 - hw.mount_length_mm
-        )
-        result[f"mount_{i}_nut"] = at(
-            nut, x, y, -cfg.frame.deck_plate.thickness_mm - fast.nut_thickness_mm
-        )
+        result[f"mount_{i}_screw"] = at(screw, x, y, tip_z)
+        result[f"mount_{i}_washer"] = at(_washer(cfg), x, y, washer_z)
+        result[f"mount_{i}_nut"] = at(nut, x, y, nut_z)
     return result
+
+
+def _lock_bom(cfg: Specs) -> dict[str, int]:
+    hw = cfg.cots.vise_hardware
+    return {
+        f"M4×{hw.lock_length_mm:g} 内六角螺钉 + 方颈 T 母": 1,
+        f"M4 平垫圈（Ø{hw.washer_outer_mm:g} × {hw.washer_thickness_mm:g} mm，压块顶置）": 1,
+    }
 
 
 def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
@@ -143,7 +176,7 @@ def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
     for i, y in enumerate((18.0, 120.0)):
         material.append(at(plate(rail - proud, 12, v.ceiling_mm), side * (proud + rail) / 2, y))
         pads[f"pad_side_{i}"] = at(plate(t, 8, v.pad_height_mm), side * t / 2, y, zpad)
-    for i, y in enumerate((18.0, 72.0, 112.0)):
+    for i, y in enumerate(SHELF_Y):
         width = v.top_ear_mm if i == 2 else v.ear_mm
         centre = -side * width / 2
         material.append(at(plate(width, v.ear_length_mm, lift - proud), centre, y))
@@ -158,6 +191,10 @@ def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
     material.append(at(plate(v.stop_width_mm, f.lug_mm, v.ceiling_mm), toe, -proud - f.lug_mm / 2))
     pads["pad_stop"] = at(plate(v.stop_width_mm - 4 * t, t, v.pad_height_mm), toe, -t / 2, zpad)
     if right:
+        # Keep the full swept tracks away from all three bearing footprints.
+        # Back the inward overhang of each key with a separate short web.
+        for x, y in guide_points(cfg, True):
+            material.append(at(plate(v.x_key_length_mm, 2 * web, web), x, y))
         material.extend(
             [
                 at(
@@ -169,7 +206,7 @@ def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
             ]
         )
         inserts = _lock(d, True)
-        hardware = {"M4×10 内六角螺钉 + 方颈 T 母": 1}
+        hardware = _lock_bom(cfg)
         notes = (
             "X slide / two deck keys",
             f"Width {v.min_width_mm:g} .. {v.max_width_mm:g} / release {v.open_x_mm:g}",
@@ -187,12 +224,17 @@ def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
         )
         for x, y in mount_points(cfg):
             material.append(
-                at(plate(v.boss_width_mm, 14, v.boss_height_mm, f.fillet_mm), x - x0, y - y0)
+                at(
+                    plate(v.boss_width_mm, v.boss_width_mm, v.boss_height_mm, f.fillet_mm),
+                    x - x0,
+                    y - y0,
+                )
             )
         inserts = _anchors(cfg, process, d.bores, d.holes)
+        hw = cfg.cots.vise_hardware
         hardware = {
-            "M4×12 90° 沉头螺钉 + 六角螺母（永久安装）": 2,
-            "M4 平垫圈（Ø9 mm，垫于亚克力底面与螺母之间防压裂）": 2,
+            f"M4×{hw.mount_length_mm:g} 90° 沉头螺钉 + 六角螺母（永久安装）": 2,
+            f"M4 平垫圈（Ø{hw.washer_outer_mm:g} mm，垫于亚克力底面与螺母之间防压裂）": 2,
         }
         notes = (
             "Permanent datum / 2 x M4 countersunk",
@@ -204,13 +246,21 @@ def _side(cfg: Specs, process: str, right: bool) -> PartArtifact:
     d.bores.extend(pads.values())
     walls = [
         Wall("spine", (x0 + side * rail / 2, y0 + 60, web / 2), "Z"),
-        Wall("finger", (x0 + side * rail / 2, y0 + 120, v.pad_center_z_mm), "X"),
         Wall("toe", (x0 + toe, y0 - f.lug_mm / 2, v.pad_center_z_mm), "Y"),
     ]
-    for i, y in enumerate((18.0, 72.0, 112.0)):
-        walls.append(Wall(f"shelf {i}", (x0 - side * 1.5, y0 + y, web / 2), "Z"))
+    for i, y in enumerate(SHELF_Y):
+        width = v.top_ear_mm if i == 2 else v.ear_mm
+        walls.append(Wall(f"pad floor {i}", (x0 - side * width / 2, y0 + y, web / 2), "Z"))
+    for i, y in enumerate((18.0, 120.0)):
+        walls.append(Wall(f"side pad {i}", (x0 + side * rail / 2, y0 + y, v.pad_center_z_mm), "X"))
     if not right:
-        walls.append(Wall("countersink rim", (x0 - v.boss_width_mm / 2, y0 + 101, web / 2), "Z"))
+        for i, (x, y) in enumerate(mount_points(cfg)):
+            # Probe the rim at the top face of the installed flat head.
+            z = v.boss_height_mm - cfg.processes[process].hole_diameter_offset_mm / 2
+            walls.append(Wall(f"countersink rim {i}", (x - v.boss_width_mm / 3, y, z), "X"))
+    else:
+        lx, ly = lock_point(cfg, True)
+        walls.append(Wall("X lock edge", (lx, (ly - v.shoe_depth_mm) / 2, web / 2), "Y"))
     return PartArtifact(
         JAW_X if right else BASE,
         "右侧双键滑移压块" if right else "固定式左下 L 形基准座",
@@ -253,6 +303,7 @@ def _top(cfg: Specs, process: str) -> PartArtifact:
         (
             Wall("floor", (6, v.y_lock_mm, t / 2), "Z"),
             Wall("top stop", (0, f.lug_mm / 2, v.pad_center_z_mm), "Y"),
+            Wall("Y lock edge", (0, (v.y_lock_mm + v.y_sole_depth_mm) / 2, t / 2), "Y"),
         ),
         tuple(d.holes),
         (
@@ -260,7 +311,7 @@ def _top(cfg: Specs, process: str) -> PartArtifact:
             f"Top edge {v.min_height_mm:g} .. {v.open_y_mm:g}",
             "One top M4 lock with captive T nut",
         ),
-        {"M4×10 内六角螺钉 + 方颈 T 母": 1, f"{pad.thickness_mm:g} mm 自粘硅胶垫（按槽裁）": 1},
+        {**_lock_bom(cfg), f"{pad.thickness_mm:g} mm 自粘硅胶垫（按槽裁）": 1},
         inserts={"pad_top": insert, **hardware},
     )
 

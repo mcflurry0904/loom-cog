@@ -1,19 +1,23 @@
-# GOAL.md - loom-cog 长任务交付目标
+# loom-cog V1 交付目标
 
-以“现实世界可下单、可装配、可投入使用”为唯一目标，基于 `references/virtual-loom-3d-demo.mp4` 展示的 `virtual-loom-3d` 理想结构，构建一套完整的参数化硬件设计、物理校验与双路编译工程 `loom-cog`：
+从 `references/virtual-loom-3d-demo.mp4` 的整机布局提取装配需求，用 `specs/` 中的尺寸和工艺规则生成可复验的实体、下单资料和数字孪生挂载包。参考画面只用于对照布局。缺少游标卡尺或试装记录的标称数据保留 `verified: false`。
 
-1. **参考视频与上游尺寸对齐**
-   - 建立从 `references/virtual-loom-3d-demo.mp4` 抽帧分析与 `specs/` 真值表驱动的机械拆解流水线，明确区分已核对标称值与下单前需卡尺实测项。
-2. **覆盖整机 6 大真实零件家族 + 首单公差试片**
-   - 使用 `build123d`（OpenCascade B-Rep）完成全部定制零件的参数化实体建模：
-     - `fit_test_coupon`（淘宝首单公差测试片）
-     - `phone_clamp`（模块化可调手机防滑定位夹具，避开屏幕、侧键、镜头凸起、充电线与风道）
-     - `deck_plate` + `fan_mount`（激光切割多孔散热定位底板 `.dxf` + 120mm 风扇 2020 挂架）
-     - `z_head_carriage`（X 轴滑车背板 + 电磁铁微调夹持座 + 眼在手上相机支架 + 线束释放卡扣）
-     - `sentry_boom_kit`（高空哨兵悬臂加强底座 + 90 度转角加强肘板 + 4K 相机云台座）
-     - `gantry_and_enclosure_kit`（CoreXY 电机座 + 惰轮张紧座 + 电控箱侧挂支架 + 2020 嵌入理线卡扣）
-3. **物理自动化测试与 DFM 门禁（pytest）**
-   - 全部零件通过水密实体校验、COTS 禁区布尔零干涉校验、孔距对齐校验与淘宝代加工 DFM（最小壁厚、打印床包络、体积克重与人民币预估价）测试。
-4. **双路无损编译产物**
-   - `dist/manufacture/`：直接可发给淘宝/嘉立创下单的 `.step` / `.dxf` / `.3mf`、四视图工程图 `inspection.png`、总采购与下单清单 `MASTER_BOM.md`、实体装配手册 `ASSEMBLY_GUIDE.md`。
-   - `dist/twin/`：严格对齐 `virtual-loom-3d` 坐标系与 `frame`/`carriage`/`slot` 挂载锚点的 `.glb` 模型与 `manifest.json`。
+## 产品范围
+
+| 注册项 | 交付内容 |
+|---|---|
+| `tolerance_coupon` | 首单公差试片，随打印整单计入一次，单独打样包可选 |
+| `phone_vise` | 每槽固定左下 L 座、X 与 Y 双键导向压块、外购硅胶垫和带平垫圈的 M4 五金 |
+| `deck_plate` | 3 mm 黑亚克力底板，八个统一圆角散热窗、八个充电下穿槽、定位孔和导向槽，前后边支承与横向中梁 |
+| `z_head_carriage` | 双筋滑车背板、电磁铁微调座、带四根绝缘隔柱的手眼托架、随动扁线压口 |
+| `sentry_boom_kit` | 跨梁立柱底座、双侧肘板和 4K 哨兵相机微调座 |
+| `gantry_and_enclosure_kit` | 后电机角座、带金属顶丝的前惰轮角座、双层开放电控挂架、右 Y 端座随动扣 |
+
+槽心按机控 X = 44/148/252/356、Y = 88/312 mm 的八槽布局固定。以左下角为装夹基准，槽心对应 80 × 172 mm 最大手机投影中心。每槽都要容纳 66 × 135 mm 最小手机，极限尺寸均须验证闭合、全开、托耳承压和禁区净空。数字孪生沿用固定底座契约 `2.0.0`。
+
+## 验收与交付
+
+1. 所有可制造零件使用 build123d B-Rep。验证单一有效水密实体、禁区与五金零干涉、贴合、孔轴和孔径、薄弱截面、底板最小筋宽和打印床限制。记录名义实体克重和人民币估算。试片、卡尺复核、负载挠度、温升及寿命测试仍需真实样机。
+2. `dist/manufacture/` 提供逐件 STEP、打印件 3MF 或板材 DXF、四视图 `inspection.png`、清单、整机校验记录、`MASTER_BOM.md` 与 `ASSEMBLY_GUIDE.md`。订单归档在 `dist/orders/`，参考装配在 `dist/review/`。
+3. `dist/twin/` 与 `dist/twin.zip` 提供同源 GLB、`manifest.json`、三类挂载锚点和运动参数。校验 Three.js Y-up 坐标、边界和装配位姿。单件或套件仅发布到独立目录，不能覆盖整机资料。
+4. 按 [验收清单](ACCEPTANCE.md) 运行全量门禁，并执行 `python scripts/inspect_v1.py` 核查实际产物。任何同级仓库均不得写入。

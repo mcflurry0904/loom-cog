@@ -16,27 +16,26 @@ def assert_solid(s, dims):
 def test_tools(tools, size):
     bolt = tools.specs.cots.fasteners[size]
     p = tools.process
-    d = bolt.nominal_diameter_mm + p.hole_diameter_offset_mm
+    d = max(bolt.clearance_hole_mm, bolt.nominal_diameter_mm + p.hole_diameter_offset_mm)
     bore = tools.bore(size, 10)
     assert_solid(bore, (d, d, 10))
     assert bore.volume == pytest.approx(pi * d * d * 2.5)
-    for tapered in (False, True):
-        recess = tools.recessed(size, 10, tapered=tapered)
-        head = bolt.head_diameter_mm + 2 * p.clearance_normal_mm
-        assert_solid(recess, (head, head, 10))
-        assert recess.volume > bore.volume
+    head = 2 * bolt.nominal_diameter_mm
+    recess = tools.recessed(size, 10, head)
+    relieved = head + p.hole_diameter_offset_mm
+    assert_solid(recess, (relieved, relieved, 10))
+    assert recess.volume > bore.volume
     with pytest.raises(ValueError, match="floor"):
-        tools.recessed(size, 4)
+        tools.recessed(size, p.min_wall_mm, head)
     trap = tools.nut_trap(size)
     across = bolt.nut_across_flats_mm + 2 * p.clearance_tight_mm
     assert_solid(trap, (2 * across / 3**0.5, across, bolt.nut_thickness_mm + p.clearance_tight_mm))
-    w = bolt.nominal_diameter_mm + p.slot_width_offset_mm
+    w = max(bolt.clearance_hole_mm, bolt.nominal_diameter_mm + p.slot_width_offset_mm)
     assert_solid(tools.adjust(size, 10, 90), (w, w + 5, 10))
 
 
 def test_key_and_other_features(tools):
     assert_solid(tools.key(16), (16, 5.8, 1.8))
-    assert_solid(tools.pad_pocket(10, 20), (10, 20, 0.8))
     assert_solid(window(15, 12, 6, 2), (15, 12, 6))
     rib = gusset(20, 25, 4, 1.6)
     assert rib.is_valid() and 0 < rib.volume < 20 * 25 * 2

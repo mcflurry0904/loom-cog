@@ -99,9 +99,10 @@ features:
   charge_span_mm: 14.0
   charge_width_mm: 6.0
   charge_offset_mm: 4.0
-  rack_width_mm: 160.0
+  rack_width_mm: 178.0
   rack_depth_mm: 120.0
-  rack_web_mm: 10.0
+  rack_web_mm: 12.0
+  rack_terminal_gap_mm: 20.0
   rack_ear_mm: 18.0
   loom_clamp_length_mm: 16.0
   boss_height_mm: 1.8
@@ -113,6 +114,8 @@ features:
   pad_lift_mm: 4.5
   countersink_angle_deg: 90.0
   faceplate_mm: 4.0
+  carriage_rib_height_mm: 8.0
+  camera_root_gt2_clearance_mm: 3.0
   heavy_plate_mm: 6.0
   tie_width_mm: 3.2
   tie_length_mm: 8.0
@@ -140,15 +143,17 @@ vise:
   shoe_inside_mm: 19.0
   stop_width_mm: 12.0
   stop_offset_mm: 14.0
-  boss_width_mm: 10.0
-  boss_height_mm: 4.35
-  lock_floor_mm: 4.5
+  boss_width_mm: 14.0
+  boss_offset_mm: 5.0
+  boss_height_mm: 4.2
+  lock_floor_mm: 3.9
   x_lock_offset_mm: 4.5
   x_lock_depth_mm: 10.0
   y_lock_mm: 12.0
   key_width_mm: 4.0
   x_key_length_mm: 7.0
   x_key_offset_mm: 0.5
+  x_key_positions_mm: [32.0, 98.0]
   y_key_length_mm: 9.0
   y_key_pitch_mm: 26.0
   y_sole_width_mm: 34.0

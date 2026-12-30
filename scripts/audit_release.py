@@ -125,7 +125,9 @@ def audit(root, specs=SPECS):
     twin = root / "twin"
     order = read(factory / "manifest.json")
     scene = read(twin / "manifest.json")
-    installed = layout(cfg)
+    process = scene["process"]
+    demand(process in cfg.processes and cfg.processes[process].category == "3d_print", "process")
+    installed = layout(cfg, process)
     expected = {name for group in GROUPS.values() for name in group}
     demand(
         len(order["parts"]) == len(expected) and {p["part_id"] for p in order["parts"]} == expected,
@@ -150,11 +152,6 @@ def audit(root, specs=SPECS):
         and not np.any(rules["phone_vise_base"]["coefficients"]),
         "permanent base",
     )
-    demand(
-        not (twin / "cable_clip_2020.glb").exists() and not (factory / "cable_clip_2020").exists(),
-        "retired print",
-    )
-    demand(scene["process"] == "taobao_fdm_petg", "PETG batch")
     demand({f.stem for f in twin.glob("*.glb")} == set(installed), "stale assets")
     demand({f.name for f in factory.iterdir() if f.is_dir()} == expected, "stale SKUs")
     wiring = scene["wiring"]
@@ -165,7 +162,18 @@ def audit(root, specs=SPECS):
         and wiring["sentry_cable"]["points_mm"],
         "wiring routes",
     )
-    demand(scene["drivetrain"]["guides"]["length_mm"] == 500, "guides")
+    demand(
+        scene["drivetrain"]["guides"]["length_mm"] == cfg.cots.linear_rail_mgn12h.guide_length_mm,
+        "guides",
+    )
+    feed = wiring["umbilical_flat"]
+    demand(
+        feed["strip_mm"] == cfg.cots.harness.strip_mm
+        and feed["strip_bend_strain"] == cfg.cots.harness.bend_strain
+        and feed["strip_point_ranges"]
+        == [[a - 1, b + 1] for a, b in (fold["tangent_indices"] for fold in feed["folds"])],
+        "spring strip",
+    )
     for part in scene["parts"]:
         if part["anchor"] != "slot":
             continue
@@ -180,7 +188,11 @@ def audit(root, specs=SPECS):
         scene["optics"]["hand_carriage_mm"]
     )
     demand(
-        np.allclose(offset, [0, cam.lens_protrusion_mm + cam.pcb_thickness_mm, 0]), "camera seating"
+        scene["optics"]["hand_cam_standoff_mm"] == cam.standoff_mm
+        and np.allclose(
+            offset, [0, cam.lens_protrusion_mm + cam.pcb_thickness_mm + cam.standoff_mm, 0]
+        ),
+        "camera seating",
     )
     demand({p["part_id"] for p in scene["parts"]} == installed.keys(), "GLB index")
     demand(
@@ -200,7 +212,12 @@ def audit(root, specs=SPECS):
             for s in cfg.frame.phone_slots.layout
         )
         >= 5.0
-        and assembly["seats_mm"]["hand PCB on tray"] <= 1e-6,
+        and assembly["travel_mm"]["PSU to switch"] >= cfg.features.rack_terminal_gap_mm
+        and all(
+            assembly["seats_mm"][f"hand spacer {i} on {face}"] <= 1e-6
+            for i in range(4)
+            for face in ("tray", "PCB")
+        ),
         "swept clearances",
     )
     reference = details["reference_pose"]
@@ -228,6 +245,11 @@ def audit(root, specs=SPECS):
         folder = factory / key
         note = read(folder / "manifest.json")
         demand(
+            note["process"] == item["process"]
+            and (key == "deck_plate" or item["process"] == process),
+            "manufacturing process",
+        )
+        demand(
             note["quantity"] == len(installed.get(key, [None])) and note["inspection"] == "pass",
             key,
         )
@@ -253,7 +275,7 @@ def audit(root, specs=SPECS):
 
             demand(
                 abs(
-                    minimum_ligament(cad.faces().sort_by(b.Axis.Z)[-1], 6)
+                    minimum_ligament(cad.faces().sort_by(b.Axis.Z)[-1], cfg.features.acrylic_web_mm)
                     - note["walls_mm"]["minimum ligament"]
                 )
                 < 1e-6,
@@ -268,7 +290,8 @@ def audit(root, specs=SPECS):
             loops, net = profile_area(sheet)
             top = cad.faces().sort_by(b.Axis.Z)[-1]
             demand(
-                loops == len(top.wires()) and abs(net * box.size.Z - cad.volume) < 1e-4,
+                loops == len(top.wires()) == note["expected_inner_wires"] + 1
+                and abs(net * box.size.Z - cad.volume) < 1e-4,
                 "DXF vs STEP",
             )
             shops["02_sheet"].append(drawing)

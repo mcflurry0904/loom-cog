@@ -86,6 +86,7 @@ gt2_idler_pulley:
   total_height_mm: 8.5
   bore_diameter_mm: 5.0
   axle_length_mm: 70.0
+  tension_screw_length_mm: 25.0  # 一对 M3 平端内六角紧定螺钉顶住 M5 圆柱头
   sleeve_outer_mm: 7.0
   washer_outer_mm: 12.0
   washer_thickness_mm: 1.0
@@ -115,6 +116,17 @@ solenoid_actuator:
   stroke_mm: 10.0
   stylus_tip_diameter_mm: 7.0
   stylus_total_extension_mm: 26.0
+  stylus_compliance_mm: 5.0
+
+head_hardware:
+  name: "滑车 M3 平垫、共用螺钉及装配工具包络"
+  verified: false
+  source: nominal
+  washer_outer_mm: 7.0
+  washer_thickness_mm: 0.5
+  root_bolt_length_mm: 18.0
+  socket_outer_mm: 10.0
+  driver_outer_mm: 6.0
 
 hand_camera_uvc:
   name: "眼在手上 1080P 无畸变 UVC 模组 (38x38mm 裸板)"
@@ -125,6 +137,7 @@ hand_camera_uvc:
   pcb_height_mm: 38.0
   pcb_thickness_mm: 1.6
   spacer_outer_mm: 5.0
+  standoff_mm: 4.0
   mounting_hole_pitch_mm: 34.0
   mounting_thread: "m3"
   lens_diameter_mm: 16.0
@@ -183,7 +196,11 @@ vise_hardware:
   knob_diameter_mm: 7.0
   knob_depth_mm: 4.0
   thread_pitch_mm: 0.7
-  lock_length_mm: 10.0
+  lock_length_mm: 12.0
+  washer_outer_mm: 9.0
+  washer_thickness_mm: 0.8
+  # 方颈入口倒角、末牙及螺钉端部不完整牙的合计预留，实物需复核。
+  thread_loss_mm: 1.0
   neck_width_mm: 7.0
   neck_height_mm: 2.7
   foot_width_mm: 12.0
@@ -199,7 +216,7 @@ harness:
   width_mm: 12.0
   thickness_mm: 4.0
   fold_radius_mm: 20.0
-  strip_mm: 0.5
+  strip_mm: 0.15
   charge_diameter_mm: 3.0
   lead_diameter_mm: 4.0
 

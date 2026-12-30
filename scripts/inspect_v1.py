@@ -17,7 +17,7 @@ from loom_cog.cots import phone_keepouts
 from loom_cog.parts.phone_vise import offsets
 from loom_cog.parts.sentry_boom_kit import optics
 from loom_cog.primitives import at, plate
-from loom_cog.specs import DEFAULT_PRINT, load_specs
+from loom_cog.specs import load_specs
 
 
 def read_step(key):
@@ -30,11 +30,12 @@ def inspect_v1():
     cfg = load_specs()
     deck = read_step("deck_plate")
     loops = deck.faces().sort_by(b.Axis.Z)[-1].wires()
-    if len(loops) != 91:
+    spec = json.loads(Path("dist/manufacture/deck_plate/manifest.json").read_text(encoding="utf8"))
+    if len(loops) != spec["expected_inner_wires"] + 1:
         raise Rejected("missing profile")
     # Deliberately omit broad-phase culling for this independent measurement.
     minimum = min(a.distance_to(b0) for a, b0 in combinations(loops, 2))
-    if minimum < 6:
+    if minimum < cfg.features.acrylic_web_mm:
         raise Rejected(f"as-exported web {minimum} mm")
 
     stations = cfg.frame.phone_slots.layout
@@ -56,7 +57,7 @@ def inspect_v1():
     head_z = manifest["anchor_bindings"]["carriage"]["offset_from_state_tick_mm"][1]
     checks = 0
     for x, y in product((0, 33, 167, 225, 385, 400), (0, 95, 203, 299, 400)):
-        cable = flat(cfg, DEFAULT_PRINT, x, y).envelope()
+        cable = flat(cfg, manifest["process"], x, y).envelope()
         for label, stock in (
             ("clip", at(clip, x0, reference_y - y - depth, clip_z)),
             ("anchor", at(anchor, x, -y, head_z)),
@@ -76,7 +77,7 @@ def inspect_v1():
         (200, 244),
         (200, 400),
     ):
-        cable = flat(cfg, DEFAULT_PRINT, x, y).envelope()
+        cable = flat(cfg, manifest["process"], x, y).envelope()
         volumes[f"{x},{y}"] = common_volume(cable, sensor)
         if not y and volumes[f"{x},{y}"] != 0:
             raise Rejected("parked harness in sentry field")

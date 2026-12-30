@@ -74,6 +74,8 @@ def write_part(
             "hardware_per_piece": part.hardware,
             "notes": part.notes,
             "holes": [asdict(h) for h in part.holes],
+            "expected_inner_wires": part.expected_inner_wires,
+            "min_ligament_mm": part.min_ligament_mm,
             "price_basis": "gross sheet cm2" if stock.category == "sheet_cut" else "net printed g",
             "inspection": "pass",
             "source": stock.source,

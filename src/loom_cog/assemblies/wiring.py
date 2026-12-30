@@ -26,6 +26,11 @@ class Route:
     # Index of the first tangent, radius, outward direction on X or Y.
     folds: tuple[tuple[int, float, int], ...] = ()
 
+    @property
+    def strip_spans(self) -> list[tuple[int, int]]:
+        """Independent steel leaves, each between two flexible jacket breakouts."""
+        return [(i - 1, i + 2) for i, _, _ in self.folds]
+
     def envelope(self, skip: int = 0) -> b.Solid:
         # Unite adjacent rectangular gauges into a single continuous jacket.
         from loom_cog.primitives import join
@@ -64,7 +69,9 @@ class Route:
                     gauge = gauge.rotate(b.Axis.Z, -90)
                 gauge = at(gauge, x, y, z)
             else:
-                # The ribbon changes broad-face orientation at the side breakout.
+                # Only the flexible jacket turns or twists at a breakout.
+                if dz and any(start <= i < end for start, end in self.strip_spans):
+                    raise ValueError("steel strip cannot follow a vertical drop")
                 along_x = bool(self.folds and i >= self.folds[-1][0] - 2)
                 a, b0 = (w, t) if dy or (dz and along_x) else (t, w)
                 height = dz or t
@@ -103,7 +110,11 @@ def flat(cfg: Specs, process: str, x: float, travel: float) -> Route:
         (side, b, turn - 2 * r),
         (side, lock[1], turn - 2 * r),
         (side, lock[1], lock[2] + wire.thickness_mm / 2),
-        (lock[0] - 10, lock[1], lock[2] + wire.thickness_mm / 2),
+        (
+            lock[0] - cfg.features.rack_web_mm / 2 - cfg.features.tie_width_mm / 2,
+            lock[1],
+            lock[2] + wire.thickness_mm / 2,
+        ),
     ]
     return Route(
         "umbilical_flat",
@@ -121,7 +132,10 @@ def stationary(cfg: Specs, placements: Layout) -> list[Route]:
     routes = []
     rx, ry, rz = rack_position(cfg)
     electronics = cfg.cots.electronics
-    terminal = rz + f.lug_mm + electronics.standoff_mm + f.clamp_floor_mm + electronics.spark_mm[2]
+    terminal = (
+        rz + f.heavy_plate_mm + electronics.standoff_mm + f.clamp_floor_mm + electronics.spark_mm[2]
+    )
+    left, right = rx - f.rack_width_mm / 2, rx + f.rack_width_mm / 2
     for i, station in enumerate(cfg.frame.phone_slots.layout):
         phone = cfg.phone_for(station)
         usb = phone.usb_port_keepout
@@ -146,7 +160,8 @@ def stationary(cfg: Specs, placements: Layout) -> list[Route]:
                 ]
             )
         else:
-            dest = rx + 63 - col * 14
+            # Stay inboard of the front-right ledge angle on the way to the PCB.
+            dest = rx + 55 - col * 14
             lane = -422 + col * 5
             pts.extend(
                 [
@@ -179,11 +194,11 @@ def stationary(cfg: Specs, placements: Layout) -> list[Route]:
                     (-66, -466, rail_z),
                     (-34, -466, rail_z),
                     (-34, -457, rail_z),
-                    (245, -457, rail_z),
-                    (245, -466, rail_z),
-                    (245, -466, -55),
-                    (245, -344, -55),
-                    (rx - 80, -344, -55),
+                    (left - 15, -457, rail_z),
+                    (left - 15, -466, rail_z),
+                    (left - 15, -466, -55),
+                    (left - 15, -344, -55),
+                    (left, -344, -55),
                 ]
             )
         else:
@@ -194,7 +209,7 @@ def stationary(cfg: Specs, placements: Layout) -> list[Route]:
                     (468, -285, -55),
                     (430, -285, -55),
                     (430, -352, -55),
-                    (rx + 80, -352, -55),
+                    (right, -352, -55),
                 ]
             )
         routes.append(Route(f"motor_cable_{i}", path, d, d))
@@ -230,7 +245,7 @@ def stationary(cfg: Specs, placements: Layout) -> list[Route]:
         (rail.right, -298, -49),
         (430, -298, -49),
         (430, -320, -49),
-        (rx + 80, -320, -49),
+        (right, -320, -49),
     ]
     routes.append(Route("sentry_cable", path, d, d))
     return routes

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import build123d as b
 
 from loom_cog import cots
-from loom_cog.checks import Probes, Rejected, aligned, require_solid
+from loom_cog.checks import Probes, Rejected, aligned, common_volume, require_solid
 from loom_cog.model import PartArtifact
 from loom_cog.parts import GROUPS
 from loom_cog.parts.deck_plate import slot_xy
@@ -64,8 +64,13 @@ def verify_phone(
         knob = shapes[f"{jaw}/knob"]
         nut = shapes[f"{jaw}/nut"]
         report.seat(knob, nut, f"{prefix} {jaw} thread")
-        play = knob.bounding_box().max.Z
-        if play > 9.5 + 1e-6:
+        screw_box, metal = knob.bounding_box(), nut.bounding_box()
+        overlap = metal.max.Z - max(metal.min.Z, screw_box.min.Z)
+        net = overlap - cfg.cots.vise_hardware.thread_loss_mm
+        if net < cfg.cots.fasteners["m4"].nominal_diameter_mm - 1e-6:
+            raise Rejected("insufficient M4 thread engagement")
+        report.travel_mm[f"{prefix} {jaw} effective thread"] = net
+        if screw_box.max.Z > min(9.5, cfg.vise.ceiling_mm) + 1e-6:
             raise Rejected("knob exceeds low profile in release")
 
 
@@ -119,7 +124,9 @@ def slot_assembly(
         [
             s
             for name, s in fixed.items()
-            if name.startswith(("stiffener_washer_", "stiffener_bolt_"))
+            if name.startswith(
+                ("stiffener_washer_", "stiffener_bolt_", "edge_washer_", "edge_bolt_")
+            )
         ]
     )
     for member in GROUPS["phone_vise"]:
@@ -198,6 +205,8 @@ def slot_assembly(
 def check_seats(cfg: Specs, fixed: dict[str, b.Solid], report: "AssemblyReport") -> None:
     deck = Probes(fixed["deck_plate_1"])
     t = cfg.frame.deck_plate.thickness_mm
+    v = cfg.vise
+    lands = []
 
     def seat_at(key: str, points: list[tuple[float, float]], underside: bool = False) -> None:
         # Measure the actual contact land, not the global minimum to a
@@ -223,17 +232,28 @@ def check_seats(cfg: Specs, fixed: dict[str, b.Solid], report: "AssemblyReport")
         base = f"{BASE}_{sid}"
         side = f"{JAW_X}_{sid}"
         top = f"{JAW_Y}_{sid}"
+        # Sweep the whole shelf footprint through the acrylic. The union
+        # must be solid sheet under every pad, including between test poses.
+        dx = (v.open_x_mm + v.min_width_mm) / 2 - cfg.phone_for(station).body.width_mm
+        for member, shift, travel in ((base, 0.0, 0.0), (side, dx, v.open_x_mm - v.min_width_mm)):
+            for i, width in enumerate((v.ear_mm, v.ear_mm, v.top_ear_mm)):
+                point = fixed[f"{member}_pad_back_{i}"].bounding_box().center()
+                footprint = plate(width + travel, v.ear_length_mm, t)
+                lands.append(at(footprint, point.X + shift, point.Y, -t))
         for i in range(2):
             stud = f"{base}_mount_{i}"
             report.seat(fixed[stud + "_screw"], fixed[base], stud + " countersink")
             report.seat(fixed[stud + "_nut"], fixed[stud + "_screw"], stud + " thread")
+            report.seat(fixed[stud + "_nut"], fixed[stud + "_washer"], stud + " nut / washer")
             centre = fixed[stud + "_nut"].bounding_box().center()
             points = [(centre.X, centre.Y + sign * 3.0) for sign in (-1, 1)]
-            seat_at(stud + "_nut", points, True)
+            seat_at(stud + "_washer", points, True)
             seat_at(base, points)
         for jaw in (side, top):
             knob, nut = fixed[jaw + "_knob"], fixed[jaw + "_nut"]
-            report.seat(knob, fixed[jaw], jaw + " head")
+            washer = fixed[jaw + "_washer"]
+            report.seat(knob, washer, jaw + " head / washer")
+            report.seat(washer, fixed[jaw], jaw + " washer / jaw")
             report.seat(knob, nut, jaw + " thread")
             c = nut.bounding_box().center()
             r = (cfg.cots.vise_hardware.neck_width_mm + cfg.cots.vise_hardware.foot_width_mm) / 4
@@ -242,3 +262,6 @@ def check_seats(cfg: Specs, fixed: dict[str, b.Solid], report: "AssemblyReport")
             ]
             seat_at(jaw + "_nut", bearing, True)
             seat_at(jaw, bearing)
+    gauges = b.Compound(lands)
+    if abs(common_volume(gauges, deck.solid) - gauges.volume) > 1e-6:
+        raise Rejected("missing continuous deck support under vise shelf")

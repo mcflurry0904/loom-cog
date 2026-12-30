@@ -18,7 +18,7 @@ from loom_cog.primitives import at, cylinder, pattern, plate
 from loom_cog.specs import Specs
 
 from .layout import Layout, Mount, guide_height, layout, stations
-from .stock import cross_beam, static_stock
+from .stock import corner_joints, cross_beam, static_stock
 from .vise import check_seats, slot_assembly
 from .wiring import flat, stationary
 
@@ -58,19 +58,69 @@ def pairs(solids: dict[str, b.Solid], report: AssemblyReport) -> None:
         report.test(solids[left], solids[right], f"{left} / {right}")
 
 
+def _head_hardware(h: Head, solids: dict[str, b.Solid], report: AssemblyReport) -> None:
+    cfg, c = h.specs, h.specs.cots
+    cam, hw = c.hand_camera_uvc, c.head_hardware
+    pcb = solids["hand"].bounding_box().max.Z
+    tray = solids["hand_cam_bracket"]
+    report.alignment_mm["hand mount face"] = aligned(
+        [h.mount_face(tray)], [(*h.light[:2], pcb + cam.standoff_mm)], "hand PCB face"
+    )
+    pitch = cam.mounting_hole_pitch_mm
+    centres = []
+    for i, (x, dy) in enumerate(pattern(pitch, pitch)):
+        spacer = solids[f"hand_cam_bracket_spacer_{i}"]
+        report.seat(spacer, solids["hand"], f"hand spacer {i} on PCB")
+        report.seat(spacer, tray, f"hand spacer {i} on tray")
+        box = spacer.bounding_box()
+        centres.append((box.center().X, box.center().Y, box.min.Z))
+    report.alignment_mm["hand spacers"] = aligned(
+        centres, [(x, h.light[1] + dy, pcb) for x, dy in pattern(pitch, pitch)], "hand spacers"
+    )
+    for name, gauge in h.actuator_access().items():
+        report.test(gauge, solids["z_carriage_plate"], name + " / window")
+    for i in (0, 1):
+        pad = solids[f"solenoid_mount_washer_{i}"]
+        report.seat(pad, solids["solenoid_mount"], f"coil washer {i} on carrier")
+        report.seat(pad, solids[f"solenoid_mount_screw_{i}"], f"coil washer {i} on screw")
+
+        screw = solids[f"umbilical_anchor_screw_{i}"]
+        washer = solids[f"umbilical_anchor_washer_{i}"]
+        nut = solids[f"umbilical_anchor_nut_{i}"]
+        report.seat(screw, tray, f"camera root {i} on bracket")
+        report.seat(washer, solids["umbilical_anchor"], f"root washer {i} on anchor")
+        report.seat(washer, nut, f"root washer {i} on nut")
+        if screw.bounding_box().max.Y < nut.bounding_box().max.Y:
+            raise Rejected("camera root bolt too short")
+        gap = min(s.distance_to(solids["GT2 -1"]) for s in (washer, nut))
+        report.travel_mm[f"camera root {i} to GT2"] = gap
+        if gap < cfg.features.camera_root_gt2_clearance_mm:
+            raise Rejected("camera root hardware blocks GT2 clamp")
+        # Approach along the screw axis from both sides, with the camera already in place.
+        centre = nut.bounding_box().center()
+        obstacles = {k: s for k, s in solids.items() if s is not screw and s is not nut}
+        for name, diameter, start_y, angle in (
+            ("driver", hw.driver_outer_mm, screw.bounding_box().min.Y, 90),
+            ("socket", hw.socket_outer_mm, nut.bounding_box().min.Y, -90),
+        ):
+            gauge = cylinder(diameter, tray.bounding_box().size.Y).rotate(b.Axis.X, angle)
+            tool = at(gauge, centre.X, start_y, centre.Z)
+            check_obstacles(f"root {i} {name}", tool, obstacles, report)
+
+
 def head_assembly(
     cfg: Specs, parts: dict[str, PartArtifact], process: str, report: AssemblyReport
 ) -> dict[str, b.Solid]:
     h = Head(cfg, process)
     zones = h.envelopes()
     solids = {name: parts[name].solid for name in GROUPS["z_head_carriage"]}
-    bracket = "hand_cam_bracket"
-    report.seat(solids[bracket], zones["hand"], "hand PCB on tray")
-    report.alignment_mm["hand mount face"] = aligned(
-        [h.mount_face(solids[bracket])],
-        [(*h.light[:2], zones["hand"].bounding_box().max.Z)],
-        "hand PCB face",
-    )
+    for key in GROUPS["z_head_carriage"]:
+        for label, insert in parts[key].inserts.items():
+            require_solid(insert)
+            solids[f"{key}_{label}"] = insert
+    report.travel_mm["minimum stylus compliance"] = cfg.vise.min_stylus_compliance_mm
+    if cfg.cots.solenoid_actuator.stylus_compliance_mm < cfg.vise.min_stylus_compliance_mm:
+        raise Rejected("insufficient stylus compliance")
     for name, zone in zones.items():
         if name != "hand_fov":
             report.test(zone, zones["hand_fov"], f"{name} / hand FOV")
@@ -80,6 +130,7 @@ def head_assembly(
     zones.pop("hand_fov")
     solids.update(zones)
     pairs(solids, report)
+    _head_hardware(h, solids, report)
     plate_id = "z_carriage_plate"
     report.seat(solids[plate_id], solids["MGN12H"], "carriage on slide")
     report.seat(solids["solenoid_mount"], solids["coil"], "coil on saddle")
@@ -279,6 +330,13 @@ def _frame_joints(
             raise Rejected(f"{name} fouls bench")
     rack = fixed[RACK + "_1"]
     report.travel_mm["rack to bench"] = rack.bounding_box().min.Z - floor
+    gap = fixed["switch"].bounding_box().min.X - fixed["psu"].bounding_box().max.X
+    if gap < cfg.features.rack_terminal_gap_mm - 1e-6:
+        raise Rejected("insufficient horizontal terminal clearance")
+    report.travel_mm["PSU to switch"] = gap
+    for label, rail, end, _, _ in corner_joints():
+        for mate in (rail, end):
+            report.seat(fixed[label], fixed[mate], f"{label} / {mate}")
     for seat in ("lower_1", "bottom_0", "psu", "switch"):
         report.seat(rack, fixed[seat], "rack / " + seat)
     for i in range(4):
@@ -288,6 +346,10 @@ def _frame_joints(
     for label in ("grbl", "buck", "spark", "gateway"):
         report.seat(fixed["perfboard"], fixed[label], label + " / board")
     deck = fixed["deck_plate_1"]
+    for i in (0, 1):
+        pad = fixed[f"cross_pad_{i}"]
+        report.seat(pad, fixed[f"cross_{i}"], f"cross pad {i} / beam")
+        report.seat(pad, deck, f"cross pad {i} / deck")
     for i in range(6):
         report.seat(deck, fixed[f"spacer_{i}"], f"deck support {i}")
         report.seat(fixed[f"spacer_{i}"], fixed[f"ledge_{i // 3}"], f"deck spacer on ledge {i}")
@@ -316,6 +378,12 @@ def _frame_joints(
         prefix = f"idler_{i}_"
         support = placements["idler_corner_mount"][i].name
         report.seat(fixed[support], fixed[prefix + "axle"], f"axle head {i}")
+        for side in (0, 1):
+            nut = f"{support}_tension_nut_{side}"
+            screw = f"{support}_tension_screw_{side}"
+            report.seat(fixed[nut], fixed[support], nut + " / trap")
+            report.seat(fixed[nut], fixed[screw], screw + " / thread")
+            report.seat(fixed[screw], fixed[prefix + "axle"], screw + " / axle")
         for label in ("washer", "base", "lower", "spacer", "upper", "shim", "nut"):
             report.seat(fixed[support], fixed[prefix + label], prefix + label)
             support = prefix + label
@@ -378,7 +446,7 @@ def verify_machine(
             for label, insert in parts[key].inserts.items():
                 name = f"{mount.name}_{label}"
                 fixed[name] = root.apply(mount.apply(insert))
-                if mount.slot and not label.startswith("pad_"):
+                if not mount.slot or not label.startswith("pad_"):
                     continue
                 other = f"{mount.slot}_body"
                 report.seat(fixed[mount.name], fixed[name], name + " / pocket")
@@ -427,6 +495,41 @@ def check_obstacles(
         report.test(shape, obj, name + " / " + label)
 
 
+def belt_envelopes(cfg: Specs, process: str) -> dict[str, b.Solid]:
+    """Both belt planes, including the whole moving X run and both Y returns."""
+    m, c = cfg.frame.machine, cfg.cots
+    r, a = m.rails_mm, m.work_area_mm
+    width = c.gt2_idler_pulley.belt_width_mm
+    bridge = c.y_bridge
+    # Cover both tangents between each outboard shaft and the inboard bridge.
+    outside = (
+        c.extrusion_2020.width_mm / 2
+        + bridge.spacer_mm
+        + m.motion.motor_spindle_x_mm
+        + max(c.gt2_drive_pulley.outer_diameter_mm, c.gt2_idler_pulley.outer_flange_diameter_mm) / 2
+    )
+    inside = bridge.inboard_mm + bridge.width_mm / 2
+    _, cy = a.center
+    margin = max(bridge.depth_mm / 2, 2 * c.extrusion_2020.width_mm)
+    runs = {}
+    for level, sign in (("lower", -1), ("upper", 1)):
+        bottom = guide_height(cfg) + sign * m.motion.belt_half_pitch_mm - width / 2
+        runs[f"{level} X belt"] = at(
+            plate(r.right - r.left + 2 * outside, a.y_max - a.y_min + 2 * margin, width),
+            (r.left + r.right) / 2,
+            cy + Head(cfg, process).beam_y,
+            bottom,
+        )
+        for side, x, direction in (("left", r.left, -1), ("right", r.right, 1)):
+            runs[f"{level} {side} Y belt"] = at(
+                plate(outside + inside, r.front - r.back, width),
+                x + direction * (outside - inside) / 2,
+                -(r.front + r.back) / 2,
+                bottom,
+            )
+    return runs
+
+
 def check_route(
     cfg: Specs,
     process: str,
@@ -439,20 +542,10 @@ def check_route(
     fov = optics(cfg)["sentry_fov"]
     ribbon = flat(cfg, process, cx, -cy)
     report.travel_mm["flat path length"] = ribbon.length
-    lower = (
-        guide_height(cfg)
-        - m.motion.belt_half_pitch_mm
-        - cfg.cots.gt2_idler_pulley.belt_width_mm / 2
-    )
-    belt = at(
-        plate(500, 80, cfg.cots.gt2_idler_pulley.belt_width_mm),
-        cx,
-        cy + Head(cfg, process).beam_y,
-        lower,
-    )
-    report.test(neutral["umbilical_anchor"], belt, "anchor / lower belt")
-    report.test(neutral[CLIP + "_1"], belt, "clip / lower belt")
-    report.test(b.Compound(list(ribbon.solids().values())), belt, "flat / lower belt")
+    belts = belt_envelopes(cfg, process)
+    for name, belt in belts.items():
+        report.test(neutral["umbilical_anchor"], belt, "anchor / " + name)
+        report.test(neutral[CLIP + "_1"], belt, "clip / " + name)
     protected = at(plate(400, 400, 31), cx, cy)
     bounds: dict[str, list[b.BoundBox]] = {}
     for x, y in ((0, 0), (400, 0), (0, 400), (400, 400)):
@@ -490,7 +583,8 @@ def check_route(
         )
         check_obstacles("continuous " + key, envelope, fixed, report)
         report.test(envelope, protected, "continuous " + key + " / work")
-        report.test(envelope, belt, "continuous " + key + " / belt")
+        for name, belt in belts.items():
+            report.test(envelope, belt, f"continuous {key} / {name}")
     for label in ("psu", "switch", "grbl", "buck", "gateway", "spark", "perfboard", RACK + "_1"):
         for n in range(1, 9):
             route_name = f"phone_{n:02d}_charge"

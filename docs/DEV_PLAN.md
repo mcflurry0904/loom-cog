@@ -1,24 +1,15 @@
-# 分阶段开发计划（DEV_PLAN）
+# V1 开发与验收路线
 
-本开发计划与 `.agent/PLAN.md` 严格同步，按 M0 -> M6 依次推进，每个里程碑完成后必须过门禁并提交一次清晰的 `git commit`。
+里程碑顺序和提交纪律见 [.agent/PLAN.md](../.agent/PLAN.md) 与 [AGENT.md](../AGENT.md)。各阶段均运行 `ruff check src tests`、`mypy src`、`pytest -v` 并记录取舍。下表按风险定位专项回归。
 
-- **Milestone 0：工程脚手架、规格加载与视频参考摸底**
-  - 完成独立 `.venv` 依赖安装、`specs.py`、`video_ref.py`、`loom-cog validate-specs` 与 `loom-cog inspect-video`。
-  - 门禁：`tests/test_specs_and_video.py` + `ruff` + `mypy`。
-- **Milestone 1：机械特征原语库与 COTS 禁区包络体**
-  - 完成 `primitives/` 与 `cots/` 全部真实外购件及禁区包络体建模。
-  - 门禁：`tests/test_primitives_and_cots.py` + `ruff` + `mypy`。
-- **Milestone 2：物理校验引擎、四视图渲染与公差试片（P0）**
-  - 完成 `checks/`（水密、零干涉、对齐、DFM 估价）、`exporters/drawing.py` 与 `parts/fit_test_coupon.py`。
-  - 门禁：`tests/test_checks_and_coupon.py` + `loom-cog coupon`。
-- **Milestone 3：工作台承载与手机夹具子系统（P1 + P2）**
-  - 完成手机夹具（现为 `phone_vise` 三件套）、`deck_plate`（含 `.dxf` 导出）、`fan_mount`。
-  - 门禁：`tests/test_deck_and_clamp.py`（严格验证手机五大禁区零干涉）。
-- **Milestone 4：Z 轴执行头、哨兵悬臂与骨架电控套件（P3 + P4 + P5）**
-  - 完成 `z_head_carriage`、`sentry_boom_kit`、`gantry_and_enclosure_kit` 全部可制造子零件。
-  - 门禁：`tests/test_motion_and_vision_parts.py`（含相机 FOV 零侵入与孔距断言）。
-- **Milestone 5：整机子装配与双路编译（Manufacture + Twin）**
-  - 完成 `assemblies/`、`exporters/manufacture.py`（含 `MASTER_BOM.md` 与 `ASSEMBLY_GUIDE.md`）与 `exporters/twin.py`（Y-up `.glb` + `manifest.json`）。
-  - 门禁：`tests/test_exporters_and_e2e.py` + 全量 `loom-cog build --all --export-twin`。
-- **Milestone 6：离线复验脚本与最终交付收口**
-  - 完成 `scripts/verify_all.ps1`、`reports/final_summary.md`，核对 `.agent/ACCEPTANCE.md` 全部验收项并最终提交。
+| 阶段 | 验证对象 | 主要入口 |
+|---|---|---|
+| M0 环境与规格 | 独立 Python 环境、标称与实测来源、在用和归档手机、可选抽帧 | `tests/test_specs_and_video.py`、`loom-cog validate-specs` |
+| M1 实体原语与标准件 | 工艺补偿、安装特征、手机禁区、电机、导轨、相机与视锥 | `tests/test_primitives_and_cots.py` |
+| M2 检验与试片 | 水密、孔径通止、壁厚、干涉故障注入，试片、工程图与回读 | `tests/test_checks_and_coupon.py`、`loom-cog coupon` |
+| M3 底板与虎钳 | 统一圆角散热窗、亚克力筋宽、前后边支承、固定座和顶锁五金、八槽极限夹持与托耳承压 | `tests/test_deck_and_vise.py` |
+| M4 运动与视觉 | 加筋背板、手眼隔柱、微调工具空间、哨兵双肘板、角座摆放、惰轮顶丝、开放挂架、随动转角 | `tests/test_motion_and_vision_parts.py` |
+| M5 装配与编译 | 标准件贴合、全行程扫掠、双层横带与两侧纵带、交付物回读和单件隔离 | `tests/test_exporters_and_e2e.py`、`loom-cog build --all --process taobao_fdm_petg --export-twin` |
+| M6 复验与记录 | 覆盖率、实体与网格、订单、挂载契约和参考装配复核 | `scripts/verify_all.ps1`、`python scripts/inspect_v1.py`、[验收清单](../.agent/ACCEPTANCE.md) |
+
+完整命令与覆盖率要求见 [测试与验收](TESTING_AND_ACCEPTANCE.md)。配置变化后重新生成整机制造包与孪生包，并在 [验收记录](../reports/final_summary.md) 中区分解析几何通过项和待实测项。

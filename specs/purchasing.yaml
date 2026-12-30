@@ -4,8 +4,9 @@ source: nominal_v1_budget
 extrusion_cny_per_m: 16.0
 gateway: {name: "香橙派 Zero 3 2G 或等效 Linux 主机 + 32G TF 卡", count: 1, unit_cny: 125.0}
 lines:
-  - {name: "2020 金属角码、内连接、端盖及 4 只柱底脚座总成", count: 1, unit_cny: 80.0}
-  - {name: "M3/M4/M5 五金、T 母、隔套、齿形压条、绝缘支座、扎带及端子护罩（不含虎钳）", count: 1, unit_cny: 85.0}
+  - {name: "2020 金属角码（含下框与托梁内角 8 只）、内连接、端盖及 4 只柱底脚座总成", count: 1, unit_cny: 80.0}
+  - {name: "M3/M4/M5 五金、顶丝与六角母、T 母、隔套、齿形压条、绝缘隔柱与洞洞板、扎带及端子护罩（不含虎钳）", count: 1, unit_cny: 85.0}
+  - {name: "前后横梁硬质自粘 EPDM 垫条 420×3×3 mm（含胶）", count: 2, unit_cny: 2.0}
   - {name: "国产普通级 500 mm MGN12H 直线导轨带滑块", count: 3, unit_cny: 45.0}
   - {name: "CoreXY 横梁端座含连接件（转向轮另列）", count: 2, unit_cny: 45.0}
   - {name: "17HS4401 步进电机，含 1 m 线，插座向外 -X/+X", count: 2, unit_cny: 25.0}
@@ -13,10 +14,10 @@ lines:
   - {name: "国产 2GT-6mm 玻纤芯开口带 4 m", count: 1, unit_cny: 16.0}
   - {name: "20T 铝同步轮", count: 2, unit_cny: 4.0}
   - {name: "20T 铝轴承惰轮 ×6（前四、端座二）", count: 1, unit_cny: 26.0}
-  - {name: "扁平硅胶随动线束含 0.5 mm 锰钢弹片", count: 1, unit_cny: 8.0}
+  - {name: "扁平硅胶随动线束含两段 0.15 mm 锰钢弹片", count: 1, unit_cny: 8.0}
   - {name: "外购注塑 2020 嵌入式理线卡扣", count: 6, unit_cny: 0.30}
   - {name: "固定底座 M4×12 90° 沉头螺钉 + 六角螺母 + M4 平垫圈（Ø9 mm）", count: 16, unit_cny: 0.50}
-  - {name: "M4×10 普通内六角螺丝 + 防转方颈 T 母", count: 16, unit_cny: 0.60}
+  - {name: "M4×12 内六角螺钉 + Ø9×0.8 平垫圈 + 防转方颈 T 母", count: 16, unit_cny: 0.60}
   - {name: "1 mm 哑光黑硅胶片自裁", count: 1, unit_cny: 5.0}
   - {name: "800 万无畸变定焦 UVC 裸板哨兵相机", count: 1, unit_cny: 50.0}
   - {name: "1080P 无畸变定焦 UVC 裸板手眼相机", count: 1, unit_cny: 30.0}

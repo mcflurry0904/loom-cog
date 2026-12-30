@@ -40,7 +40,15 @@ def fit_test_coupon(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
             y = (1.5 - j) * py
             drills.append(at(cylinder(nominal + offset, thickness), x, y))
             depth = thickness if j == 1 else web
-            holes.append(Hole(f"{size}-{j}", (x, y, depth / 2), "Z", nominal, depth))
+            # Probe the round land below the hex pocket, not the nut across flats.
+            grip = (
+                depth - cfg.cots.fasteners[size].nut_thickness_mm - p.clearance_tight_mm
+                if j == 1
+                else depth
+            )
+            holes.append(
+                Hole(f"{size}-{j}", (x, y, grip / 2), "Z", nominal, grip, nominal + offset)
+            )
         y = py / 2
         nut = tool.nut_trap(size)
         floor = thickness - nut.bounding_box().size.Z
@@ -51,7 +59,17 @@ def fit_test_coupon(cfg: Specs, process: str = DEFAULT_PRINT) -> PartArtifact:
             )
         )
         drills.append(at(tool.adjust(size, thickness), x, -1.5 * py))
-        holes.append(Hole(f"{size}-slot", (x, -1.5 * py, web / 2), "Z", nominal, web))
+        holes.append(
+            Hole(
+                f"{size}-slot",
+                (x, -1.5 * py, web / 2),
+                "Z",
+                nominal,
+                web,
+                tool.diameter(size, slotted=True),
+                slotted=True,
+            )
+        )
     return PartArtifact(
         "tolerance_coupon",
         "首单公差试片",

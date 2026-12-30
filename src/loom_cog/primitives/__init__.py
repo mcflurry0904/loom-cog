@@ -81,7 +81,8 @@ class Tools:
     def diameter(self, size: Screw, *, slotted: bool = False) -> float:
         p = self.process
         offset = p.slot_width_offset_mm if slotted else p.hole_diameter_offset_mm
-        return self.specs.cots.fasteners[size].nominal_diameter_mm + offset
+        fastener = self.specs.cots.fasteners[size]
+        return max(fastener.clearance_hole_mm, fastener.nominal_diameter_mm + offset)
 
     def bore(self, size: Screw, depth: float) -> b.Solid:
         return cylinder(self.diameter(size), depth)
@@ -96,19 +97,15 @@ class Tools:
             angle,
         )
 
-    def recessed(self, size: Screw, depth: float, *, tapered: bool = False) -> b.Solid:
-        bolt = self.specs.cots.fasteners[size]
+    def recessed(self, size: Screw, depth: float, head_diameter_mm: float) -> b.Solid:
+        """Tapered seat for a flat head, including diametral manufacturing allowance."""
         hole = self.diameter(size)
-        head = bolt.head_diameter_mm + 2 * self.process.clearance_normal_mm
+        head = head_diameter_mm + self.process.hole_diameter_offset_mm
         half = radians(self.specs.features.countersink_angle_deg / 2)
-        h = (
-            (head - hole) / (2 * tan(half))
-            if tapered
-            else bolt.head_height_mm + self.process.clearance_tight_mm
-        )
-        if depth - h < max(self.process.structural_wall_mm, self.specs.features.clamp_floor_mm):
-            raise ValueError("insufficient counterbore floor")
-        recess = b.Solid.make_cone(hole / 2, head / 2, h) if tapered else cylinder(head, h)
+        h = (head - hole) / (2 * tan(half))
+        if h <= 0 or depth - h < self.process.min_wall_mm:
+            raise ValueError("invalid countersink or insufficient floor")
+        recess = b.Solid.make_cone(hole / 2, head / 2, h)
         return join(cylinder(hole, depth - h), at(recess, z=depth - h))
 
     def nut_trap(self, size: Screw) -> b.Solid:
@@ -126,6 +123,3 @@ class Tools:
             - self.process.extrusion_slot_boss_clearance_mm
         )
         return at(plate(length, width, f.boss_height_mm), z=-f.boss_height_mm)
-
-    def pad_pocket(self, width: float, length: float) -> b.Solid:
-        return plate(width, length, self.specs.cots.silicone_pad.recess)

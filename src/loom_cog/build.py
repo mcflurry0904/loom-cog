@@ -1,5 +1,6 @@
 """One checked build record is consumed by the two independent exporters."""
 
+import json
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +10,7 @@ import build123d as b
 
 from .assemblies import AssemblyReport, verify_machine
 from .assemblies.layout import Layout, layout
-from .checks import Inspection, inspect
+from .checks import Inspection, Rejected, inspect
 from .model import PartArtifact
 from .parts import catalogue
 from .specs import Specs
@@ -76,12 +77,44 @@ def _publish_full(stage: Path, output: Path, twin: bool) -> None:
         rollback.pop_all()
 
 
+def _check_selection_target(job: Build, output: Path) -> None:
+    """Allow refresh of the same isolated selection, never a full or ambiguous release."""
+    manifest = output / "manufacture/manifest.json"
+    if manifest.is_file():
+        try:
+            previous = json.loads(manifest.read_text(encoding="utf8"))
+            if (
+                previous["generated_by"] == "loom-cog"
+                and previous["assembly_report"] is None
+                and {p["part_id"] for p in previous["parts"]} == job.parts.keys()
+                and not (output / "manufacture/assembly.json").exists()
+            ):
+                return
+        except (ValueError, KeyError, TypeError):
+            pass
+    elif not any(
+        (output / name).exists()
+        for name in (
+            "manufacture/assembly.json",
+            "manufacture/MASTER_BOM.md",
+            "orders",
+            "review",
+            "twin",
+            "twin.zip",
+        )
+    ):
+        return
+    raise Rejected(f"拒绝覆盖已有发布目录 {output}，请为 --part 指定独立输出目录")
+
+
 def publish(job: Build, output: Path, twin: bool) -> None:
     from .exporters.bundles import bundles
     from .exporters.manufacture import manufacture
     from .exporters.review import review
     from .exporters.twin import export_twin
 
+    if job.assembly is None:
+        _check_selection_target(job, output)
     output.parent.mkdir(parents=True, exist_ok=True)
     # All writes and round trips complete in an isolated staging area. In
     # particular a failed GLB cannot publish an unchecked manufacturing set.
@@ -97,7 +130,8 @@ def publish(job: Build, output: Path, twin: bool) -> None:
         if job.assembly is not None:
             _publish_full(stage, output, twin)
             return
-        # A single-part build must preserve the other parts in each tree.
+        # Check again before replacing files after a potentially long export.
+        _check_selection_target(job, output)
         for src in sorted(stage.rglob("*"), key=lambda p: p.name == "manifest.json"):
             if src.is_file():
                 dest = output / src.relative_to(stage)

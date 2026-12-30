@@ -55,7 +55,15 @@ class Drill:
         bit = tools.adjust(size, t, angle, travel) if travel else tools.bore(size, t)
         self.bores.append(at(turn(at(bit, z=-t / 2), axis), *point))
         self.holes.append(
-            Hole(name, point, axis, self.cfg.cots.fasteners[size].nominal_diameter_mm, t)
+            Hole(
+                name,
+                point,
+                axis,
+                self.cfg.cots.fasteners[size].nominal_diameter_mm,
+                t,
+                tools.diameter(size, slotted=bool(travel)),
+                slotted=bool(travel),
+            )
         )
 
     def finish(self, stock: b.Solid) -> b.Solid:
