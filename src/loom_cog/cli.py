@@ -54,28 +54,39 @@ def inspect_video(video: Path = REFERENCE) -> None:
 @app.command()
 def coupon(process: str = DEFAULT_PRINT, output: Path = Path("dist"), specs: Path = SPECS) -> None:
     """Compile the first-order calibration piece."""
-    from .checks import inspect
+    from .checks import Rejected, inspect
     from .exporters.single import write_part
     from .parts.fit_test_coupon import fit_test_coupon
 
     cfg = read_specs(specs)
     if process not in cfg.processes or cfg.processes[process].category != "3d_print":
         raise typer.BadParameter(f"未知打印工艺 {process}")
-    part = fit_test_coupon(cfg, process)
-    report = inspect(part, cfg)
-    path = write_part(output / "manufacture", part, report, cfg)
+    if (output / "manufacture/assembly.json").exists():
+        typer.echo(
+            f"拒绝覆盖已有全量发布目录 {output}，请使用 --output 指定独立目录",
+            err=True,
+        )
+        raise typer.Exit(1)
+    try:
+        part = fit_test_coupon(cfg, process)
+        report = inspect(part, cfg)
+        path = write_part(output / "manufacture", part, report, cfg)
+    except (Rejected, ValueError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
     typer.echo(f"{path}  {report.mass_g:.2f} g  CNY {report.unit_price_cny:.2f}")
 
 
 def _checked(part: str | None, all_parts: bool, process: str, specs: Path) -> "Build":
     from .build import check as inspect_build
+    from .checks import Rejected
 
     if (part is not None) == all_parts:
         raise typer.BadParameter("请指定 --part ID 或 --all，二选一")
     cfg = read_specs(specs)
     try:
         job = inspect_build(cfg, process, part)
-    except ValueError as exc:
+    except (Rejected, ValueError) as exc:
         typer.echo(f"检验未通过，停止导出。{exc}", err=True)
         raise typer.Exit(1) from exc
     for key, report in job.reports.items():
@@ -122,7 +133,7 @@ def build(
     root = output or (Path("dist/selected") / part if part else Path("dist"))
     try:
         publish(job, root, export_twin)
-    except Rejected as exc:
+    except (Rejected, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
     typer.echo(f"已生成 {root}")

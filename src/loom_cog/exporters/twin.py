@@ -17,7 +17,7 @@ from loom_cog.parts.sentry_boom_kit import optics
 from loom_cog.parts.wiring_kit import CLIP, RACK
 from loom_cog.parts.z_head_carriage import Head
 from loom_cog.primitives import Point
-from loom_cog.specs import Specs
+from loom_cog.specs import DEFAULT_PRINT, Specs
 
 from .single import write_json
 
@@ -297,20 +297,34 @@ def drivetrain(cfg: Specs, placements: Layout) -> dict[str, object]:
 def export_twin(
     folder: Path, cfg: Specs, parts: dict[str, PartArtifact], process: str, placements: Layout
 ) -> None:
+    anchored = [(key, part) for key, part in parts.items() if part.anchor]
+    if not anchored:
+        raise Rejected("所选零件无数字孪生锚点，无法导出 twin")
     folder.mkdir(parents=True, exist_ok=True)
     assets = [
         write_glb(folder / f"{key}.glb", part, cfg, placements[key])
-        for key, part in parts.items()
-        if part.anchor
+        for key, part in anchored
     ]
     light = optics(cfg)["sentry"].bounding_box()
     centre = light.center()
-    head = Head(cfg, process)
+    print_process = (
+        DEFAULT_PRINT
+        if cfg.processes[process].category == "sheet_cut"
+        and DEFAULT_PRINT in cfg.processes
+        and cfg.processes[DEFAULT_PRINT].category == "3d_print"
+        else next(
+            (k for k, spec in cfg.processes.items() if spec.category == "3d_print"),
+            DEFAULT_PRINT,
+        )
+        if cfg.processes[process].category == "sheet_cut"
+        else process
+    )
+    head = Head(cfg, print_process)
     bracket = parts.get("hand_cam_bracket")
     if bracket is None:
         from loom_cog.parts import catalogue
 
-        bracket = catalogue(cfg, process, "hand_cam_bracket")["hand_cam_bracket"]
+        bracket = catalogue(cfg, print_process, "hand_cam_bracket")["hand_cam_bracket"]
     mount_face = head.mount_face(bracket.solid)
     write_json(
         folder / "manifest.json",

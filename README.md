@@ -73,7 +73,7 @@ loom-cog build --all --process taobao_fdm_petg --export-twin
 
 3 mm 亚克力板上的八个 R4 通风窗均为 46.8 × 115.8 mm，按最小机身统一定位。前后横梁各贴一根 EPDM 垫条。八个 14 × 6 mm 穿线槽中心在底端靠山前方 4 mm。电控挂架锁在右前底框，电源与开关之间留 21 mm 装配净空。扁线的 X、Y 折返段各用一片 0.15 mm 锰钢，转向和垂直段用柔性线。手眼使用四根 4 mm 绝缘隔柱，镜头仍高出台面 78 mm。详见[挂载与走线](docs/TWIN_CONTRACT.md)。全景拍摄按机控 Y=0 停车姿态校验，行进时原始视锥内会出现横梁和扁线。
 
-安装了同级前端依赖时可运行 `node scripts/smoke_consumer.cjs --assets-only` 独立回读网格和托盘安装面。去掉该选项会只读联调实际前端。当前前端按整个手眼支架的最低点定位，遇到下翻支架会拒绝加载，需按[消费端迁移核对](docs/TWIN_CONTRACT.md#消费端迁移核对)适配。
+安装了同级前端依赖时可运行 `node scripts/smoke_consumer.cjs --assets-only` 独立回读网格和托盘安装面；直接运行 `node scripts/smoke_consumer.cjs` 会只读联调实际前端（`virtual-loom-3d` 消费端已完成适配，完整加载与行程/夹持校验退出码为 0），详细坐标约定见[消费端迁移核对](docs/TWIN_CONTRACT.md#消费端迁移核对)。
 
 ### 试片与实测数据
 

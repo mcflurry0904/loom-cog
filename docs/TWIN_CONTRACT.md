@@ -100,7 +100,7 @@ function placeSlot(node, phone, parts, rules, size, release = 0) {
 
 ## 消费端迁移核对
 
-2026-12-30 只读联调发现，现有 `CogHardware.ts` 按 `bracket.min.y` 检查手眼安装面，会拒绝下翻的支架。当前 `Toolhead.ts` 也仍将板背放在托盘表面。此版本需要接收端适配，整机加载尚未通过。下列坐标均使用 Three.js 顺序。
+`virtual-loom-3d` 消费端（`CogHardware.ts`、`Toolhead.ts` 等）已完成适配，完整 `node scripts/smoke_consumer.cjs` 联调已通过（退出码 0，15 个 GLB 与 39 个实例在两次加载/释放及夹持/行程测试下均正常）。下列坐标与安装基准继续作为双方契约核对标准（均使用 Three.js 顺序）：
 
 1. 在支架局部网格中按投影面积确定最大朝下平面，见本仓 `scripts/smoke_consumer.cjs` 的 `checkTray`。滑车原点高度 146，根部翻边下端高 88，安装面高 105.6。光轴穿过中央避空窗，不能在光轴处直接取首次射线交点。
 2. 将板背定位到 `hand_cam_mount_face_carriage_mm − [0,hand_cam_standoff_mm,0]`。PCB 应为 38 × 38 × 1.6，板背高 101.6，镜头前端高 78。两根共用螺钉在局部 X=±13、Y=−52。装入四根隔柱和压块、底座平垫圈。

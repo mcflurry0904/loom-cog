@@ -1,6 +1,6 @@
 # Loom Cog V1 装配与发布复核
 
-2026-12-30 · 基于 `8527372` · Windows x64 · Python 3.12 · 尺寸单位 mm
+基于 `7a6b212` · Windows x64 · Python 3.12 · 尺寸单位 mm
 
 全部配置仍为 **`verified: false`**。以下为标称 B-Rep 计算和离线文件复核，尚未完成样机加载、限力、温升、电气安全或疲劳试验。运动时横梁和扁线可能遮挡哨兵视野，取全景时先停回机控 Y=0。
 
@@ -75,5 +75,5 @@
 
 - **发布文件回读**。16 款单件 STEP 均为单一有效实体，四视图、单件清单、批量报价和三个订单压缩包通过核对。15 款打印件通过尺寸检查和 Lib3MF 严格校验。亚克力 DXF 共 91 条闭环，净面积 157,592.282 mm²，另逐窗核对 32 段 R4 圆弧和 32 条相切直边。GLB 与 STEP 最大边界误差约 0.00000153 mm。
 - **光学边界**。`inspect_v1.py` 在 Y=0 的五个停车采样点上测得扁线与哨兵原始视锥的交集为 0。在 X=200、Y=200/244/400 处测得遮挡，故 `all_sampled_poses_clear=false`。全景采集需停车。装配图局部视图经过简化，检查全部紧固件和隔柱请使用参考 STEP。
-- **附加只读联调**。`node scripts/smoke_consumer.cjs --assets-only` 返回 0，Three.js 独立回读 15 个 GLB 及托盘安装面。完整 `node scripts/smoke_consumer.cjs` 返回 1，现有前端将下翻根部的最低点（高 88）误作安装面（高 105.6），并假定 PCB 直接贴合。接收端需将 PCB 板背定位在高 101.6，详见[迁移核对](../docs/TWIN_CONTRACT.md#消费端迁移核对)。这项跨仓联调独立于上述五项本仓验收。
+- **附加只读联调**。`node scripts/smoke_consumer.cjs --assets-only` 与完整 `node scripts/smoke_consumer.cjs` 均返回 0：`virtual-loom-3d` 消费端（`CogHardware.ts`、`Toolhead.ts` 等）已完成适配，内存编译加载 15 个 GLB 与 39 个实例，手眼安装面（高 105.6）、PCB 板背（高 101.6）、滑车行程与双次加载释放均通过校验。详见[迁移核对](../docs/TWIN_CONTRACT.md#消费端迁移核对)。这项跨仓联调独立于上述五项本仓验收。
 - **仓库边界**。本轮只修改 `loom-cog`。只读检查时 `virtual-loom-3d` 工作树干净，`weaver` 与 `loom-workspace` 另有工作树变更，均未操作。未将视频、制造包、孪生包或运行目录纳入提交。

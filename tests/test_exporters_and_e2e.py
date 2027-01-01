@@ -73,6 +73,10 @@ def test_selection_cannot_overwrite_release(compiled):
         run = CliRunner().invoke(app, ["build", "--part", key, "--output", str(root), *flags])
         assert run.exit_code == 1 and "拒绝覆盖" in run.output
         assert snapshot() == original
+    coupon_run = CliRunner().invoke(app, ["coupon", "--output", str(root)])
+    assert coupon_run.exit_code == 1
+    assert "拒绝覆盖" in coupon_run.output and "--output" in coupon_run.output
+    assert snapshot() == original
 
 
 def test_review_poles():
@@ -646,3 +650,81 @@ def test_v1_order(compiled):
     assert sum(h.axis == "Z" and h.diameter_mm == 5 for h in rack.holes) == 4
     assert len(job.parts["y_rail_harness_clip"].holes) == 2
     assert max(job.assembly.booleans_mm3.values()) == 0.0
+
+
+def test_sheet_part_export_twin_and_cli_error_handling(tmp_path, monkeypatch):
+    runner = CliRunner()
+    sheet_out = tmp_path / "sheet_twin"
+    res = runner.invoke(
+        app,
+        [
+            "build",
+            "--part",
+            "deck_plate",
+            "--process",
+            DEFAULT_SHEET,
+            "--export-twin",
+            "--output",
+            str(sheet_out),
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    manifest = read(sheet_out / "twin" / "manifest.json")
+    assert manifest["process"] == DEFAULT_SHEET
+    assert [p["part_id"] for p in manifest["parts"]] == ["deck_plate"]
+    assert (sheet_out / "twin" / "deck_plate.glb").is_file()
+    assert (sheet_out / "twin.zip").is_file()
+    assert manifest["optics"]["hand_cam_mount_face_carriage_mm"][1] == pytest.approx(-40.4)
+
+    def boom(*args, **kwargs):
+        raise ValueError("simulated publish value error")
+
+    monkeypatch.setattr("loom_cog.build.publish", boom)
+    err_out = tmp_path / "err"
+    fail = runner.invoke(
+        app,
+        ["build", "--part", "y_rail_harness_clip", "--output", str(err_out)],
+    )
+    assert fail.exit_code == 1
+    assert "simulated publish value error" in fail.output
+    assert "Traceback" not in fail.output
+
+
+def test_anchorless_part_rejects_export_twin(cfg, tmp_path):
+    runner = CliRunner()
+    out = tmp_path / "coupon_twin"
+    res = runner.invoke(
+        app,
+        ["build", "--part", "tolerance_coupon", "--export-twin", "--output", str(out)],
+    )
+    assert res.exit_code == 1
+    assert "锚点" in res.output
+    assert not out.exists()
+
+    job = check(cfg, DEFAULT_PRINT, "tolerance_coupon")
+    with pytest.raises(Rejected, match="锚点"):
+        publish(job, out, True)
+    with pytest.raises(Rejected, match="锚点"):
+        twin.export_twin(out / "twin", cfg, job.parts, DEFAULT_PRINT, job.placements)
+    assert not out.exists()
+
+
+def test_part_rebuild_cleans_stale_twin(tmp_path):
+    runner = CliRunner()
+    out = tmp_path / "clip_rebuild"
+    first = runner.invoke(
+        app,
+        ["build", "--part", "y_rail_harness_clip", "--export-twin", "--output", str(out)],
+    )
+    assert first.exit_code == 0, first.output
+    assert (out / "twin" / "manifest.json").is_file()
+    assert (out / "twin.zip").is_file()
+
+    second = runner.invoke(
+        app,
+        ["build", "--part", "y_rail_harness_clip", "--output", str(out)],
+    )
+    assert second.exit_code == 0, second.output
+    assert not (out / "twin").exists()
+    assert not (out / "twin.zip").exists()
+    assert (out / "manufacture" / "y_rail_harness_clip" / "y_rail_harness_clip.step").is_file()

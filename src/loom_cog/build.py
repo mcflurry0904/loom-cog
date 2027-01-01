@@ -1,6 +1,7 @@
 """One checked build record is consumed by the two independent exporters."""
 
 import json
+import shutil
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -115,6 +116,8 @@ def publish(job: Build, output: Path, twin: bool) -> None:
 
     if job.assembly is None:
         _check_selection_target(job, output)
+    if twin and not any(p.anchor for p in job.parts.values()):
+        raise Rejected("所选零件无数字孪生锚点，无法导出 twin")
     output.parent.mkdir(parents=True, exist_ok=True)
     # All writes and round trips complete in an isolated staging area. In
     # particular a failed GLB cannot publish an unchecked manufacturing set.
@@ -132,6 +135,15 @@ def publish(job: Build, output: Path, twin: bool) -> None:
             return
         # Check again before replacing files after a potentially long export.
         _check_selection_target(job, output)
+        if not twin:
+            stale_twin = output / "twin"
+            if stale_twin.is_symlink() or stale_twin.is_file():
+                stale_twin.unlink()
+            elif stale_twin.is_dir():
+                shutil.rmtree(stale_twin)
+            stale_zip = output / "twin.zip"
+            if stale_zip.is_symlink() or stale_zip.exists():
+                stale_zip.unlink()
         for src in sorted(stage.rglob("*"), key=lambda p: p.name == "manifest.json"):
             if src.is_file():
                 dest = output / src.relative_to(stage)
