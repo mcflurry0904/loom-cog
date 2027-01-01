@@ -28,7 +28,7 @@
 
 ## 不可违背的 8 条硬红线
 
-1. **严禁修改任何同级业务仓库**：严禁改动 `../virtual-loom-3d`、`../loom-gateway`、`../loom-motion`、`../loom-eval`、`../weaver`、`../loom-workspace`、`../magic-cloth` 内的任何文件。允许以只读方式查阅 `../virtual-loom-3d/config/` 或源码核对尺寸基准。
+1. **严禁修改任何同级业务仓库**：严禁改动 `../virtual-loom-3d`、`../loom-gateway`、`../weaver`、`../loom-workspace`、`../magic-cloth`、`../loom-arena` 内的任何文件。允许以只读方式查阅 `../virtual-loom-3d/config/` 或源码核对尺寸基准与孪生消费契约。
 2. **核心内核强制 B-Rep（`build123d`）**：所有可制造零件必须由 `build123d` 构建精确解析实体并原生导出 `.step`（以及板材 `.dxf`）。严禁用三角网格手工拼凑或用 Three.js 替代实体建模。
 3. **面向淘宝代加工的可制造性**：
    - 严禁设计超过 `250 x 250 mm` 的大块 3D 打印平板（大平面件如多孔底板必须拆分为 `.dxf` 激光切割件，其余结构件拆分为模块化小件）。
@@ -43,3 +43,20 @@
 ## V1 设计基准
 
 固定左下底座与两只顶锁压块沿用 `schema_version: "2.0.0"`。机控槽心 X 为 44、148、252、356，Y 为 88、312，单位 mm。槽心是最大手机包络的投影中心，窄机仍靠左下基准。八槽共用同一散热窗轮廓。全量发布用 `--all`，单件或套件用 `--part` 写入独立目录。任何规格、几何或装配位置改动后均须同步复验制造包与孪生包。
+
+## Windows 验证命令
+
+在 `C:\repo\loom-cog` 根目录使用原生 Windows `pwsh` 执行：
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify_all.ps1
+.\.venv\Scripts\ruff.exe check src tests
+.\.venv\Scripts\mypy.exe src
+.\.venv\Scripts\loom-cog.exe validate-specs
+.\.venv\Scripts\pytest.exe -v --cov=loom_cog
+.\.venv\Scripts\python.exe scripts\inspect_v1.py
+node scripts/smoke_consumer.cjs
+```
+
+- `scripts\verify_all.ps1` 会依次执行 `ruff`、`mypy`、`pytest --cov=loom_cog`、`validate-specs`、`coupon`、`build --all --export-twin` 与 `scripts/audit_release.py`。
+- `node scripts/smoke_consumer.cjs` 需同级 `..\virtual-loom-3d\frontend\node_modules` 已安装（纯内存运行，不写文件）；若仅需检查导出的 `.glb` 包络与托盘安装面，可用 `node scripts/smoke_consumer.cjs --assets-only`。

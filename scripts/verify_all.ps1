@@ -56,8 +56,12 @@ try {
         $outputArgs = @('--output', $OutputRoot)
         $auditArgs = @('--root', $OutputRoot)
     }
+    $couponOutput = Join-Path $root 'workspace\verify_coupon'
+    if (Test-Path -LiteralPath $couponOutput) {
+        Remove-Item -LiteralPath $couponOutput -Recurse -Force
+    }
     Invoke-LoomGate 'loom-cog' (@('validate-specs') + $profileArgs)
-    Invoke-LoomGate 'loom-cog' (@('coupon', '--process', 'taobao_fdm_petg') + $profileArgs + $outputArgs)
+    Invoke-LoomGate 'loom-cog' (@('coupon', '--process', 'taobao_fdm_petg', '--output', $couponOutput) + $profileArgs)
     Invoke-LoomGate 'loom-cog' (@('build', '--all', '--process', 'taobao_fdm_petg', '--export-twin') + $profileArgs + $outputArgs)
     Invoke-LoomGate 'python' (@('scripts/audit_release.py') + $profileArgs + $auditArgs)
     Write-Host 'All Loom Cog gates passed.'
