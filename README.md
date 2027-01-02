@@ -5,19 +5,9 @@
 ## 核心能力
 
 - **真实制造导出（面向淘宝 / 嘉立创代加工）**：基于 `build123d`（OpenCascade B-Rep 内核）导出解析曲面 `.step`（V1 黑色 FDM PETG）、`.3mf` 与激光切割板材 `.dxf`，不依赖手工画图或三角网格拼接。
-- **按参考视频拆解子系统**：以 `references/virtual-loom-3d-demo.mp4` 为参考蓝图，拆出 6 大可制造子系统与首单公差试片（Fit-Test Coupon）。
+- **模块化子系统**：手机虎钳、底板、Z 轴滑车、哨兵悬臂、龙门与电控各自成套，另配首单公差试片（Fit-Test Coupon）。
 - **离线硬件物理门禁（pytest）**：在代码中自动检查水密性、布尔求交零干涉（避让屏幕、侧键、镜头凸起、USB-C 线缆、压头行程与相机视锥）、孔距对齐与克重估价。
 - **双路导出**：同一份源码同时输出 `dist/manufacture/`（先打试片校准，再整批下单）与 `dist/twin/`（符合 `virtual-loom-3d` 坐标系与 `frame` / `carriage` / `slot` 锚点契约的 `.glb` + `manifest.json`）。
-
-## 预留参考视频路径
-
-请将录制的 `virtual-loom-3d` 运行参考视频放到下面路径（该路径已被 `.gitignore` 忽略，不会提交大文件）：
-
-```text
-references/virtual-loom-3d-demo.mp4
-```
-
-详细说明见 [references/README.md](references/README.md) 与 [docs/VIDEO_DECONSTRUCTION.md](docs/VIDEO_DECONSTRUCTION.md)。
 
 ## 快速开始
 
@@ -39,7 +29,6 @@ uv pip install --python .venv\Scripts\python.exe -c requirements-win-py312.txt -
 ```powershell
 .\.venv\Scripts\Activate.ps1
 loom-cog validate-specs
-loom-cog inspect-video
 loom-cog coupon --process taobao_fdm_petg
 loom-cog check --part phone_vise
 loom-cog build --part z_head_carriage --export-twin
@@ -47,7 +36,6 @@ loom-cog check --all
 loom-cog build --all --process taobao_fdm_petg --export-twin
 ```
 
-- 仅手动复核视频时需要本机 ffmpeg 和原片，抽帧索引输出到 `workspace/video_frames/index.json`；缺少视频时提示并正常退出，详见 [影像分析](reports/video_analysis.md)。
 - `--part` 接受单件 ID 或套件名，默认输出到 `dist/selected/<ID>/`，也可用 `--output` 指定独立目录；已有整机发布或其他选件清单的目录会被拒绝。整机发布需运行 `--all`。
 - 试片单独编译到 `dist/manufacture/tolerance_coupon/`，首单请选用与批量相同的工艺。游标卡尺复测后更新 `specs/cots.yaml`、`specs/phones/`、`specs/processes.yaml`，再重新全量编译以同步更新询价包。外购件预算假设见 `specs/purchasing.yaml`。
 
@@ -107,16 +95,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1 -SpecRoot w
 loom-cog/
 ├── AGENT.md                      # 开发协作规范、工具链命令与 8 条制造红线
 ├── README.md                     # 项目说明与常用命令
-├── CODEX_PROMPT.md               # 长任务参考说明
 ├── pyproject.toml                # Python 依赖、CLI 入口与 ruff/mypy 配置
 ├── requirements-win-py312.txt    # Windows Python 3.12 锁定依赖约束
 ├── .agent/                       # 长任务状态记录（GOAL/PLAN/PROGRESS/DECISIONS/ACCEPTANCE）
-├── references/                   # 参考视频预留目录（放置 virtual-loom-3d-demo.mp4）
 ├── specs/                        # 唯一物理参数源（工艺公差、COTS 标准件、机架与手机实测档案）
-├── docs/                         # 视频拆解、架构设计、淘宝 DFM 规范、孪生契约与开发计划
+├── docs/                         # 架构设计、淘宝 DFM 规范、孪生契约与开发计划
 ├── src/loom_cog/                 # 参数化建模、禁区包络、干涉校验与双路导出源码
 ├── tests/                        # 物理单测与编译链路回归测试
 ├── scripts/                      # 全量验证（verify_all.ps1）、产物审计与消费端联调脚本
-├── reports/                      # 影像分析、测量记录与验收汇总
+├── reports/                      # 测量记录与验收汇总
 └── dist/                         # 本地构建产物（manufacture/、orders/、review/、twin/ 和 twin.zip）
 ```

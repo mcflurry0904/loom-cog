@@ -1,6 +1,5 @@
-"""Offline CLI. Leave the CAD kernel unloaded for configuration and video inspection."""
+"""Offline CLI. Leave the CAD kernel unloaded for configuration inspection."""
 
-import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,7 +9,6 @@ if TYPE_CHECKING:
 import typer
 
 from .specs import DEFAULT_PRINT, SPECS, Specs, load_specs
-from .video_ref import REFERENCE, extract_frames
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
@@ -36,19 +34,6 @@ def validate_specs(specs: Path = SPECS) -> None:
         typer.echo("未引用归档模板（不计入当前八槽待测项）")
         for key in cfg.archived_phones:
             typer.echo(f"- {key}")
-
-
-@app.command()
-def inspect_video(video: Path = REFERENCE) -> None:
-    try:
-        frames = extract_frames(video)
-    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        typer.echo(str(exc), err=True)
-        raise typer.Exit(1) from exc
-    if not frames:
-        typer.echo(f"未找到视频 {video}，按 docs/VIDEO_DECONSTRUCTION.md 和 specs/ 继续。")
-    for frame in frames:
-        typer.echo(frame)
 
 
 @app.command()

@@ -1,13 +1,8 @@
-import io
 import shutil
-import subprocess
-from pathlib import Path
 
 import pytest
-from PIL import Image
 from typer.testing import CliRunner
 
-from loom_cog import video_ref
 from loom_cog.cli import app
 from loom_cog.specs import load_specs
 
@@ -67,30 +62,3 @@ def test_bad_spec(tmp_path, path, before, after):
     with pytest.raises(ValueError):
         load_specs(root)
     assert CliRunner().invoke(app, ["validate-specs", "--specs", str(root)]).exit_code != 0
-
-
-def test_missing_video(tmp_path):
-    result = CliRunner().invoke(app, ["inspect-video", "--video", str(tmp_path / "absent.mp4")])
-    assert result.exit_code == 0 and "未找到视频" in result.output
-
-
-def test_extraction(tmp_path, monkeypatch):
-    video = tmp_path / "a b.mp4"
-    video.touch()
-    monkeypatch.setattr(shutil, "which", lambda _: None)
-    with pytest.raises(RuntimeError, match="ffmpeg"):
-        video_ref.extract_frames(video, tmp_path)
-    monkeypatch.setattr(shutil, "which", lambda _: "ffmpeg")
-    stream = io.BytesIO()
-
-    def run(cmd, **kwargs):
-        assert str(video) in cmd
-        return subprocess.CompletedProcess(cmd, 0, stream.getvalue(), b"")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    with pytest.raises(RuntimeError, match="2s"):
-        video_ref.extract_frames(video, tmp_path)
-    Image.new("RGB", (10, 20)).save(stream, format="PNG")
-    files = video_ref.extract_frames(video, tmp_path)
-    assert len(files) == 5 and (tmp_path / "index.json").is_file()
-    assert all(isinstance(path, Path) and path.stat().st_size for path in files)

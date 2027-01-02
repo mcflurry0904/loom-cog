@@ -13,8 +13,4 @@ build/
 dist/
 workspace/
 artifacts/
-references/*.mp4
-references/*.mov
-references/*.mkv
-references/*.avi
 *.log

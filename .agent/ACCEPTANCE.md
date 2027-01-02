@@ -20,5 +20,5 @@
    - 自动化测试回读每个 `.glb`，验证其为非空有效网格、坐标系已正确转为 Three.js Y-up、锚点类型与物理尺寸无偏差。
 6. **边界与仓库洁净度**：
    - 同级上游仓库（`../virtual-loom-3d` 等）`git status` 零改动。
-   - 无 `.mp4` 大视频、`dist/`、`workspace/` 被误提交进 Git 仓库。
+   - 无 `dist/`、`workspace/` 等运行产物被误提交进 Git 仓库。
    - `scripts/verify_all.ps1` 一键离线复验退出码 `0`。

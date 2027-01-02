@@ -19,12 +19,11 @@
 
 1. `AGENT.md`（本文件，最高红线）
 2. `.agent/GOAL.md`、`.agent/PLAN.md`、`.agent/PROGRESS.md`、`.agent/DECISIONS.md`、`.agent/ACCEPTANCE.md`
-3. `references/README.md` 与 `docs/VIDEO_DECONSTRUCTION.md`（参考视频路径与真实机械拆解清单）
-4. `docs/ARCHITECTURE.md`（四层架构与 CLI 契约）
-5. `docs/DFM_AND_TAOBAO_GUIDE.md`（黑色 PETG 整单 FDM 与哑光黑亚克力激光切割规范）
-6. `docs/TWIN_CONTRACT.md`（面向 `virtual-loom-3d` 的 `.glb` 与 `manifest.json` 导出契约）
-7. `docs/TESTING_AND_ACCEPTANCE.md` 与 `docs/DEV_PLAN.md`
-8. `specs/` 下全部 YAML 真值文件与 `pyproject.toml`
+3. `docs/ARCHITECTURE.md`（四层架构与 CLI 契约）
+4. `docs/DFM_AND_TAOBAO_GUIDE.md`（黑色 PETG 整单 FDM 与哑光黑亚克力激光切割规范）
+5. `docs/TWIN_CONTRACT.md`（面向 `virtual-loom-3d` 的 `.glb` 与 `manifest.json` 导出契约）
+6. `docs/TESTING_AND_ACCEPTANCE.md` 与 `docs/DEV_PLAN.md`
+7. `specs/` 下全部 YAML 真值文件与 `pyproject.toml`
 
 ## 不可违背的 8 条硬红线
 
@@ -38,7 +37,7 @@
 5. **诚实标注实测与标称尺寸**：`specs/cots.yaml` 与 `specs/phones/` 中尚未经游标卡尺实测的尺寸必须显式标记 `verified: false`（`source: nominal`），并在最终下单清单中列出“下单前卡尺复核清单”，严禁伪造实测数据。
 6. **无头离线可复验**：全部测试、STEP/DXF/GLB 导出和四视图 PNG 工程图渲染必须在无显示器、无外部网络、无 Blender、无外部 API Key 的纯本地 Python 环境中跑通。
 7. **长任务持久化纪律**：严格按 `.agent/PLAN.md` 的 M0 -> M6 里程碑推进；每完成一个里程碑，必须通过 `ruff`、`mypy`、`pytest`，同步更新 `.agent/PROGRESS.md` 并记录关键机械权衡至 `.agent/DECISIONS.md`，然后提交一次清晰的 `git commit`。单个环境/依赖阻塞连续失败 3 次即停止死循环，记录至 `.agent/DECISIONS.md` 并采用文档规定的稳健备选方案。
-8. **严禁大文件与运行产物污染 Git**：`references/*.mp4`、`dist/`、`workspace/`、`artifacts/` 必须在 `.gitignore` 中忽略，严禁提交到 Git 历史。
+8. **严禁大文件与运行产物污染 Git**：`dist/`、`workspace/`、`artifacts/` 必须在 `.gitignore` 中忽略，严禁提交到 Git 历史。
 
 ## V1 设计基准
 

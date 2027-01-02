@@ -11,7 +11,7 @@
 
 ## 2. 自动化测试文件规划
 
-- `tests/test_specs_and_video.py`：YAML 规格校验、未实测项提取、视频抽帧器在无视频文件时的优雅降级。
+- `tests/test_specs.py`：YAML 规格校验、未实测项提取。
 - `tests/test_primitives_and_cots.py`：全部机械原语与 COTS 禁区包络体的几何尺寸与体积断言。
 - `tests/test_checks_and_coupon.py`：故意构造干涉实体验证拦截器必报错；公差试片端到端导出 STEP/3MF/PNG 验证。
 - `tests/test_deck_and_vise.py` 覆盖四机型与尺寸边界、八槽夹紧与全开、六托耳完整投影和连续行程、方颈螺母防转、松一圈有效啮合、垫圈贴合、充电下穿及 DXF 回读。
@@ -33,7 +33,7 @@ python scripts/inspect_v1.py
 
 ## 4. 离线复验
 
-在 Windows 仓库根目录运行 `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1`。脚本直接调用项目 `.venv\Scripts`，切换至仓库根并在退出时恢复工作目录和进程环境。仅需提前按 README 装好依赖。视频分析单独执行，测试用临时样本模拟 ffmpeg，复验无需网络、显示器、上游仓库或原片。
+在 Windows 仓库根目录运行 `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1`。脚本直接调用项目 `.venv\Scripts`，切换至仓库根并在退出时恢复工作目录和进程环境。仅需提前按 README 装好依赖。复验无需网络、显示器或上游仓库。
 
 - 实际构建前执行静态检查、严格类型检查、物理试验与临时目录端到端导出。每个核心模块用已执行行数除以语句总数分别判定 85% 门槛。原始数据见 `workspace/coverage.json`。
 - `scripts/audit_release.py` 再次读取实际发布的 STEP、3MF、DXF、PNG、GLB、清单与压缩包，核对数量、体积、报价、装配校验、挂载分组、单件边界和归档的文件内容。结果写到 `workspace/release-audit.json`。任一步出错即返回非零退出码。
